@@ -11,5 +11,5 @@ pyasn1>=0.6.5
 cryptography>=50.0.2
 protobuf>=7.37.0
 GitPython>=3.2.1
-idna>=3.21
+idna>=3.22
 certifi>=2026.11.20
