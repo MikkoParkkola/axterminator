@@ -454,7 +454,10 @@ fn build_find_visual_response(
             description_decision,
             priority_mode,
         ),
-        Err(e) => ToolCallResult::error(format!("ax_find_visual: screenshot failed: {e}")),
+        Err(e) => ToolCallResult::error(format!(
+            "ax_find_visual: screenshot failed: {e}. ax_screenshot may still capture the app, \
+             but without a position to click."
+        )),
     }
 }
 

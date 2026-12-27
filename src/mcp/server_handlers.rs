@@ -564,7 +564,7 @@ impl Server {
             );
         }
 
-        // Watch, visual sampling, and workflow tools return before `call_tool`.
+        // Watch and workflow tools return before `call_tool`.
         // Ask here so those routes still raise the Accessibility prompt.
         // `call_tool` asks again for every other tool. One 30s slot means one prompt.
         let _ = crate::prompt_for_accessibility();
