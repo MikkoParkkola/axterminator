@@ -2,7 +2,7 @@
 # Entrypoints plus explicit floors for the packages they pull in that have had advisories.
 mkdocs-material>=9.8.3
 mkdocstrings[python]>=1.0.8
-pymdown-extensions>=13.1.2
+pymdown-extensions>=14.0.1
 urllib3>=2.8.1
 idna>=3.22
 certifi>=2026.11.20
