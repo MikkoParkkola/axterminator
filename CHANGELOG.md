@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The tools work in Claude Code and other agents built on the official JavaScript MCP client. That client rejected every successful call, because each tool listed an `outputSchema` and no result carried `structuredContent`. Tools no longer list `outputSchema`; their results are unchanged. In the Rust library, `mcp::protocol::Tool` loses its `output_schema` field.
+- `ax_type` and `axterminator type` type emoji and other characters outside the 16-bit range. They were dropped without an error.
 - `ax_find_visual`'s description no longer asks for an API key that nothing reads. It now says what the tool does: it returns a screenshot plus an MCP sampling request for your own model, or an error when the client does not support sampling. With `AXTERMINATOR_PRIORITY_MODE=explicit` an accessibility match comes first. The README and ADR-0001 say the same.
 
 ### Security

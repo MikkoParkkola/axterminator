@@ -103,6 +103,7 @@ static WHATS_NEW: &[WhatsNew] = &[
         version: SemVer(0, 11, 2),
         items: &[
             "The tools work in Claude Code and other agents built on the official JavaScript MCP client",
+            "Typing keeps emoji; they were dropped without an error",
             "Security: updated libraries clear published advisories, among them a crash on deeply nested JSON",
         ],
     },
