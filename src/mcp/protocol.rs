@@ -459,23 +459,9 @@ pub struct ToolCallParams {
     pub arguments: Option<Value>,
 }
 
-/// A single content item returned by `tools/call`.
-#[derive(Debug, Clone, Serialize)]
-pub struct ContentItem {
-    #[serde(rename = "type")]
-    pub kind: &'static str,
-    pub text: String,
-}
-
-impl ContentItem {
-    #[must_use]
-    pub fn text(text: impl Into<String>) -> Self {
-        Self {
-            kind: "text",
-            text: text.into(),
-        }
-    }
-}
+/// A single content item returned by `tools/call`: the same text and image
+/// blocks that sampling messages use.
+pub use crate::mcp::sampling::SamplingContent as ContentItem;
 
 /// `tools/call` result.
 #[derive(Debug, Clone, Serialize)]
@@ -499,6 +485,25 @@ impl ToolCallResult {
         Self {
             content: vec![ContentItem::text(text)],
             is_error: true,
+        }
+    }
+
+    /// A success with a picture. The model sees `image` as an image, so `text`
+    /// must not repeat its data.
+    #[must_use]
+    pub fn with_image(text: impl Into<String>, image: ContentItem) -> Self {
+        Self {
+            content: vec![ContentItem::text(text), image],
+            is_error: false,
+        }
+    }
+
+    /// The first block when it is text, else an empty string.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        match self.content.first() {
+            Some(ContentItem::Text { text }) => text,
+            _ => "",
         }
     }
 }
@@ -851,14 +856,31 @@ mod tests {
     fn tool_call_result_ok_is_not_error() {
         let r = ToolCallResult::ok("done");
         assert!(!r.is_error);
-        assert_eq!(r.content[0].text, "done");
+        assert_eq!(r.text(), "done");
     }
 
     #[test]
     fn tool_call_result_error_is_error() {
         let r = ToolCallResult::error("boom");
         assert!(r.is_error);
-        assert_eq!(r.content[0].text, "boom");
+        assert_eq!(r.text(), "boom");
+    }
+
+    #[test]
+    fn image_result_serialises_as_text_then_image() {
+        use base64::Engine as _;
+        let bytes = [0x89, b'P', b'N', b'G', 0, 1, 2, 255];
+        let result = ToolCallResult::with_image("{}", ContentItem::png(&bytes));
+        assert_eq!(result.text(), "{}");
+        let v = serde_json::to_value(result).unwrap();
+        assert_eq!(v["isError"], false);
+        assert_eq!(v["content"].as_array().unwrap().len(), 2);
+        assert_eq!(v["content"][0], json!({ "type": "text", "text": "{}" }));
+        assert_eq!(v["content"][1]["type"], "image");
+        assert_eq!(v["content"][1]["mimeType"], "image/png");
+        let data = v["content"][1]["data"].as_str().unwrap();
+        let decoded = base64::engine::general_purpose::STANDARD.decode(data);
+        assert_eq!(decoded.unwrap(), bytes);
     }
 
     #[test]

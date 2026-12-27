@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 #[cfg(feature = "camera")]
 use crate::mcp::annotations;
 #[cfg(feature = "camera")]
-use crate::mcp::protocol::{Tool, ToolCallResult};
+use crate::mcp::protocol::{ContentItem, Tool, ToolCallResult};
 
 // ---------------------------------------------------------------------------
 // Tool declarations
@@ -44,7 +44,7 @@ fn tool_ax_camera_capture() -> Tool {
         name: "ax_camera_capture",
         title: "Capture a single camera frame",
         description: "Capture one JPEG frame from the specified camera (default: front-facing \
-            FaceTime camera) and return it base64-encoded.\n\
+            FaceTime camera) and return it as an image.\n\
             The AVCaptureSession is started, one frame is grabbed at 1280x720, and the \
             session is immediately stopped and released (no persistent camera access).\n\
             The hardware camera indicator light will be ON during capture (macOS-enforced).\n\
@@ -71,7 +71,7 @@ fn tool_ax_gesture_detect() -> Tool {
         name: "ax_gesture_detect",
         title: "Capture frame and detect hand / face gestures",
         description: "Capture one camera frame then run Vision framework gesture detection \
-            on it. Returns all detected gestures with confidence scores.\n\
+            on it. Returns all detected gestures with confidence scores, and the frame as an image.\n\
             Hand gestures use VNDetectHumanHandPoseRequest (macOS 11+).\n\
             Face gestures (nod, shake) use VNDetectFaceLandmarksRequest (macOS 12+).\n\
             All processing is on-device.\n\
@@ -136,13 +136,9 @@ fn tool_ax_gesture_listen() -> Tool {
 pub(crate) fn handle_ax_camera_capture(args: &Value) -> ToolCallResult {
     let device_id = args["device_id"].as_str();
     match crate::camera::capture_frame(device_id) {
-        Ok(frame) => ToolCallResult::ok(
-            json!({
-                "width":        frame.width,
-                "height":       frame.height,
-                "image_base64": frame.base64_jpeg()
-            })
-            .to_string(),
+        Ok(frame) => frame_result(
+            &frame,
+            &json!({ "width": frame.width, "height": frame.height }),
         ),
         Err(e) => ToolCallResult::error(e.to_string()),
     }
@@ -155,12 +151,16 @@ pub(crate) fn handle_ax_gesture_detect(args: &Value) -> ToolCallResult {
     match crate::camera::capture_and_detect(device_id) {
         Ok((frame, detections)) => {
             let gestures: Vec<_> = detections.iter().map(gesture_to_json).collect();
-            ToolCallResult::ok(
-                json!({ "gestures": gestures, "frame_base64": frame.base64_jpeg() }).to_string(),
-            )
+            frame_result(&frame, &json!({ "gestures": gestures }))
         }
         Err(e) => ToolCallResult::error(e.to_string()),
     }
+}
+
+/// The facts as text, the camera frame as a picture.
+#[cfg(feature = "camera")]
+fn frame_result(frame: &crate::camera::ImageData, facts: &Value) -> ToolCallResult {
+    ToolCallResult::with_image(facts.to_string(), ContentItem::jpeg(&frame.jpeg_data))
 }
 
 /// Serialise a [`crate::camera::GestureDetection`] to a JSON value.
@@ -364,9 +364,9 @@ mod tests {
         // THEN: error with "duration_exceeded"
         assert!(result.is_error);
         assert!(
-            result.content[0].text.contains("duration_exceeded"),
+            result.text().contains("duration_exceeded"),
             "got: {}",
-            result.content[0].text
+            result.text()
         );
     }
 
@@ -379,9 +379,9 @@ mod tests {
         // THEN: error with "unknown_gesture"
         assert!(result.is_error);
         assert!(
-            result.content[0].text.contains("unknown_gesture"),
+            result.text().contains("unknown_gesture"),
             "got: {}",
-            result.content[0].text
+            result.text()
         );
     }
 
@@ -391,7 +391,7 @@ mod tests {
         let args = json!({"duration_seconds": 0.0, "gestures": ["thumbs_up"]});
         let result = handle_ax_gesture_listen(&args);
         if result.is_error {
-            let msg = &result.content[0].text;
+            let msg = result.text();
             assert!(!msg.contains("duration_exceeded"), "got: {msg}");
             assert!(!msg.contains("unknown_gesture"), "got: {msg}");
         }
@@ -443,6 +443,21 @@ mod tests {
     fn camera_error_unknown_gesture_starts_with_code() {
         let e = CameraError::UnknownGesture("laser_fingers".into());
         assert!(e.to_string().starts_with("unknown_gesture:"));
+    }
+
+    #[test]
+    fn frame_result_keeps_the_picture_out_of_the_text() {
+        let frame = crate::camera::ImageData {
+            width: 2,
+            height: 1,
+            jpeg_data: vec![1, 2, 3],
+        };
+        let v = serde_json::to_value(frame_result(&frame, &json!({ "width": 2 }))).unwrap();
+        assert_eq!(v["content"][0]["text"], r#"{"width":2}"#);
+        assert_eq!(
+            v["content"][1],
+            json!({ "type": "image", "data": "AQID", "mimeType": "image/jpeg" })
+        );
     }
 
     #[test]

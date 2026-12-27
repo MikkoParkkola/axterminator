@@ -192,7 +192,7 @@ fn ax_app_profile_missing_app_returns_error() {
     let result = super::handle_ax_app_profile(&json!({}));
     // THEN: error payload
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn ax_app_profile_known_app_returns_found_true() {
     let result = super::handle_ax_app_profile(&json!({"app": "vscode"}));
     // THEN: success, found=true
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["found"], true);
     assert!(v["name"].is_string());
     assert!(v["capabilities"].is_array());
@@ -216,7 +216,7 @@ fn ax_app_profile_case_insensitive_lookup() {
     // WHEN: querying with uppercase
     let result = super::handle_ax_app_profile(&json!({"app": "SLACK"}));
     // THEN: profile found
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["found"], true, "expected found=true for 'SLACK'");
 }
 
@@ -227,7 +227,7 @@ fn ax_app_profile_unknown_app_returns_found_false() {
     let result = super::handle_ax_app_profile(&json!({"app": "NonExistentApp99"}));
     // THEN: not error, but found=false
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["found"], false);
 }
 
@@ -236,7 +236,7 @@ fn ax_app_profile_vscode_has_cdp_port() {
     // GIVEN: VS Code has a known CDP port (9222)
     // WHEN: fetching profile
     let result = super::handle_ax_app_profile(&json!({"app": "VS Code"}));
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     // THEN: cdp_port is 9222
     assert_eq!(v["cdp_port"], 9222);
 }
@@ -246,7 +246,7 @@ fn ax_app_profile_vscode_contains_command_palette_shortcut() {
     // GIVEN: VS Code profile
     // WHEN: fetching shortcuts
     let result = super::handle_ax_app_profile(&json!({"app": "vscode"}));
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     // THEN: command_palette shortcut is present
     assert_eq!(v["shortcuts"]["command_palette"], "Meta+Shift+P");
 }
@@ -261,7 +261,7 @@ fn ax_test_run_missing_app_returns_error() {
     let mut out = Vec::<u8>::new();
     let result = super::handle_ax_test_run(&json!({"test_name": "t"}), &mut out);
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -270,7 +270,7 @@ fn ax_test_run_missing_test_name_returns_error() {
     let mut out = Vec::<u8>::new();
     let result = super::handle_ax_test_run(&json!({"app": "TextEdit"}), &mut out);
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -284,7 +284,7 @@ fn ax_test_run_empty_case_passes_with_no_steps() {
     );
     // THEN: not an error; result payload has passed=true
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["passed"], true);
     assert_eq!(v["test_name"], "empty_test");
     assert_eq!(v["steps_completed"], 0);
@@ -324,7 +324,7 @@ fn ax_test_run_with_wait_step_times_out_for_ghost_app() {
     );
     // THEN: test ran but failed
     assert!(!result.is_error, "handler itself must not error");
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["passed"], false);
     assert!(!v["failures"].as_array().unwrap().is_empty());
 }
@@ -365,7 +365,7 @@ fn ax_track_workflow_missing_app_returns_error() {
     // GIVEN: no app field
     let result = super::handle_ax_track_workflow(&json!({}));
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -374,7 +374,7 @@ fn ax_track_workflow_record_returns_recorded_true() {
     let result = super::handle_ax_track_workflow(&json!({"app": "TestAppA", "action": "record"}));
     // THEN: success
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["action"], "record");
     assert_eq!(v["recorded"], true);
 }
@@ -385,7 +385,7 @@ fn ax_track_workflow_stats_returns_stats_object() {
     let result = super::handle_ax_track_workflow(&json!({"app": "AnyApp", "action": "stats"}));
     // THEN: stats object present
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["action"], "stats");
     assert!(v["stats"].is_object());
     assert!(v["stats"]["total_transitions"].is_number());
@@ -400,7 +400,7 @@ fn ax_track_workflow_detect_returns_workflows_array() {
     );
     // THEN: workflows array present (may be empty if not enough transitions)
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["action"], "detect");
     assert!(v["workflows"].is_array());
 }
@@ -411,7 +411,7 @@ fn ax_track_workflow_unknown_action_returns_error() {
     let result = super::handle_ax_track_workflow(&json!({"app": "App", "action": "teleport"}));
     // THEN: error with message
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("teleport"));
+    assert!(result.text().contains("teleport"));
 }
 
 #[test]
@@ -420,7 +420,7 @@ fn ax_track_workflow_default_action_is_record() {
     let result = super::handle_ax_track_workflow(&json!({"app": "DefaultActionApp"}));
     // THEN: recorded as if action="record"
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["action"], "record");
 }
 
@@ -464,7 +464,7 @@ fn ax_query_missing_app_returns_error() {
     let registry = Arc::new(AppRegistry::default());
     let result = super::handle_ax_query(&json!({"query": "find the button"}), &registry);
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -473,7 +473,7 @@ fn ax_query_missing_query_returns_error() {
     let registry = Arc::new(AppRegistry::default());
     let result = super::handle_ax_query(&json!({"app": "Safari"}), &registry);
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -485,7 +485,7 @@ fn ax_query_unconnected_app_returns_error() {
         &registry,
     );
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("not connected"));
+    assert!(result.text().contains("not connected"));
 }
 
 // -----------------------------------------------------------------------
@@ -505,7 +505,7 @@ fn ax_workflow_create_missing_name_returns_error() {
     let result = super::handle_ax_workflow_create(&json!({}), &wf);
     // THEN: error payload
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -516,7 +516,7 @@ fn ax_workflow_create_with_no_steps_returns_zero_count() {
     let result = super::handle_ax_workflow_create(&json!({"name": "empty-wf"}), &wf);
     // THEN: created=true, step_count=0
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["created"], true);
     assert_eq!(v["name"], "empty-wf");
     assert_eq!(v["step_count"], 0);
@@ -531,7 +531,7 @@ fn ax_workflow_create_rejects_unknown_fields() {
 
     // THEN: runtime validation matches additionalProperties=false
     assert!(result.is_error);
-    assert_eq!(result.content[0].text, "unknown field: extra");
+    assert_eq!(result.text(), "unknown field: extra");
 }
 
 #[test]
@@ -542,7 +542,7 @@ fn ax_workflow_create_rejects_null_steps() {
 
     // THEN: explicit null does not silently degrade into an empty workflow
     assert!(result.is_error);
-    assert_eq!(result.content[0].text, "Field 'steps' must be an array");
+    assert_eq!(result.text(), "Field 'steps' must be an array");
 }
 
 #[test]
@@ -561,7 +561,7 @@ fn ax_workflow_create_stores_parsed_steps() {
     );
     // THEN: step_count=2 and state is stored
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["step_count"], 2);
     let guard = wf.lock().unwrap();
     assert!(guard.contains_key("two-step-wf"));
@@ -592,7 +592,7 @@ fn ax_workflow_create_rejects_duplicate_workflow_names() {
     // THEN: the existing workflow is preserved and the duplicate is rejected
     assert!(result.is_error);
     assert_eq!(
-        result.content[0].text,
+        result.text(),
         "Workflow 'duplicate-wf' already exists — choose a unique name"
     );
     let guard = wf.lock().unwrap();
@@ -613,7 +613,7 @@ fn ax_workflow_step_missing_name_returns_error() {
     let result = super::handle_ax_workflow_step(&json!({}), &wf, &mut out);
     // THEN: error payload
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -632,7 +632,7 @@ fn ax_workflow_step_rejects_unknown_fields() {
 
     // THEN: runtime rejects the unsupported field
     assert!(result.is_error);
-    assert_eq!(result.content[0].text, "unknown field: extra");
+    assert_eq!(result.text(), "unknown field: extra");
 }
 
 #[test]
@@ -644,7 +644,7 @@ fn ax_workflow_step_unknown_workflow_returns_error() {
     let result = super::handle_ax_workflow_step(&json!({"name": "ghost"}), &wf, &mut out);
     // THEN: error payload mentions the workflow name
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("ghost"));
+    assert!(result.text().contains("ghost"));
 }
 
 #[test]
@@ -668,8 +668,8 @@ fn ax_workflow_step_advances_through_all_steps() {
     let r2 = super::handle_ax_workflow_step(&json!({"name": "seq-wf"}), &wf, &mut out);
 
     // THEN: first step is not the last; second step completes the workflow
-    let v1: serde_json::Value = serde_json::from_str(&r1.content[0].text).unwrap();
-    let v2: serde_json::Value = serde_json::from_str(&r2.content[0].text).unwrap();
+    let v1: serde_json::Value = serde_json::from_str(r1.text()).unwrap();
+    let v2: serde_json::Value = serde_json::from_str(r2.text()).unwrap();
     assert_eq!(v1["completed"], false);
     assert_eq!(v1["step_id"], "step-1");
     assert_eq!(v1["message"], "Recorded workflow step 'step-1'");
@@ -713,7 +713,7 @@ fn ax_workflow_step_on_completed_workflow_returns_completed_true() {
 
     // THEN: completed=true, no error
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["completed"], true);
 }
 
@@ -729,7 +729,7 @@ fn ax_workflow_status_missing_name_returns_error() {
     let result = super::handle_ax_workflow_status(&json!({}), &wf);
     // THEN: error payload
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -747,7 +747,7 @@ fn ax_workflow_status_rejects_unknown_fields() {
 
     // THEN: runtime rejects the unsupported field
     assert!(result.is_error);
-    assert_eq!(result.content[0].text, "unknown field: extra");
+    assert_eq!(result.text(), "unknown field: extra");
 }
 
 #[test]
@@ -783,7 +783,7 @@ fn ax_workflow_status_reflects_step_progress() {
 
     // THEN: correct progress counters
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["name"], "progress-wf");
     assert_eq!(v["current_step"], 1);
     assert_eq!(v["total_steps"], 3);
@@ -915,7 +915,7 @@ fn ax_record_missing_app_returns_error() {
     let result = super::handle_ax_record(&json!({}));
     // THEN: error with message
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("app"));
+    assert!(result.text().contains("app"));
 }
 
 #[test]
@@ -925,7 +925,7 @@ fn ax_record_start_action_sets_recording_true() {
     let result = super::handle_ax_record(&json!({"app": "Safari", "action": "start"}));
     // THEN: recording=true in response
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["action"], "start");
     assert_eq!(v["recording"], true);
     assert_eq!(v["event_count"], 0);
@@ -937,7 +937,7 @@ fn ax_record_status_returns_state() {
     let result = super::handle_ax_record(&json!({"app": "Safari", "action": "status"}));
     // THEN: response contains recording and event_count
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["action"], "status");
     assert!(v["recording"].is_boolean());
     assert!(v["event_count"].is_number());
@@ -949,7 +949,7 @@ fn ax_record_record_missing_action_type_returns_error() {
     let result = super::handle_ax_record(&json!({"app": "Safari", "action": "record"}));
     // THEN: error mentions action_type
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("action_type"));
+    assert!(result.text().contains("action_type"));
 }
 
 #[test]
@@ -958,7 +958,7 @@ fn ax_record_stop_returns_events_array() {
     let result = super::handle_ax_record(&json!({"app": "Safari", "action": "stop"}));
     // THEN: events array present (may be empty)
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["action"], "stop");
     assert_eq!(v["recording"], false);
     assert!(v["events"].is_array());
@@ -970,7 +970,7 @@ fn ax_record_unknown_action_returns_error() {
     let result = super::handle_ax_record(&json!({"app": "Safari", "action": "teleport"}));
     // THEN: error with message
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("teleport"));
+    assert!(result.text().contains("teleport"));
 }
 
 #[test]
@@ -980,7 +980,7 @@ fn ax_record_defaults_action_to_record_when_omitted() {
     let result = super::handle_ax_record(&json!({"app": "Safari"}));
     // THEN: error mentions action_type (default "record" path hit, missing action_type)
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("action_type"));
+    assert!(result.text().contains("action_type"));
 }
 
 // -----------------------------------------------------------------------
@@ -1493,7 +1493,7 @@ fn ax_analyze_missing_app_returns_error() {
     let result = super::handle_ax_analyze(&json!({}), &registry);
     // THEN: error mentions missing field
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -1504,7 +1504,7 @@ fn ax_analyze_unconnected_app_returns_error() {
     let result = super::handle_ax_analyze(&json!({"app": "NotConnected"}), &registry);
     // THEN: error mentions not connected
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("not connected"));
+    assert!(result.text().contains("not connected"));
 }
 
 #[test]
@@ -1579,7 +1579,7 @@ fn ax_run_script_missing_script_returns_error() {
     let result = super::handle_ax_run_script(&json!({}));
     // THEN: error payload with descriptive message
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("script"));
+    assert!(result.text().contains("script"));
 }
 
 #[test]
@@ -1589,7 +1589,7 @@ fn ax_run_script_default_language_does_not_report_missing_field() {
     let result = super::handle_ax_run_script(&json!({"script": "return \"hello\""}));
     // THEN: error is NOT about a missing field (default applied correctly)
     assert!(
-        !result.content[0].text.contains("Missing required field"),
+        !result.text().contains("Missing required field"),
         "handler should not report missing field when language is omitted"
     );
 }
@@ -1604,7 +1604,7 @@ fn ax_run_script_executes_trivial_applescript() {
     }));
     // THEN: osascript is always present on macOS — succeeds with output
     assert!(!result.is_error, "osascript must be available on macOS");
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["success"], true);
     assert!(v["output"].is_string());
 }
@@ -1619,7 +1619,7 @@ fn ax_run_script_executes_trivial_jxa() {
     }));
     // THEN: success on macOS
     assert!(!result.is_error, "osascript JXA must be available on macOS");
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["success"], true);
 }
 
@@ -1634,9 +1634,9 @@ fn ax_run_script_syntax_error_returns_error_not_panic() {
     // THEN: is_error=true, no panic, message contains "Script failed"
     assert!(result.is_error);
     assert!(
-        result.content[0].text.contains("Script failed"),
+        result.text().contains("Script failed"),
         "expected 'Script failed' in: {}",
-        result.content[0].text
+        result.text()
     );
 }
 
@@ -1686,7 +1686,7 @@ fn ax_clipboard_missing_action_returns_error() {
     let result = super::handle_ax_clipboard(&json!({}));
     // THEN: error payload
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -1696,7 +1696,7 @@ fn ax_clipboard_unknown_action_returns_error() {
     let result = super::handle_ax_clipboard(&json!({"action": "flush"}));
     // THEN: error payload explaining the unknown action
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Unknown clipboard action"));
+    assert!(result.text().contains("Unknown clipboard action"));
 }
 
 #[test]
@@ -1709,7 +1709,7 @@ fn ax_clipboard_write_without_text_returns_error() {
     let result = super::handle_ax_clipboard(&json!({"action": "write"}));
     // THEN: error payload about missing text
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("text"));
+    assert!(result.text().contains("text"));
 }
 
 #[test]
@@ -1722,7 +1722,7 @@ fn ax_clipboard_write_blocked_in_sandboxed_mode() {
     let result = super::handle_ax_clipboard(&json!({"action": "write", "text": "hello"}));
     // THEN: error payload about sandboxed mode
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("sandboxed"));
+    assert!(result.text().contains("sandboxed"));
     // cleanup
     unsafe { std::env::remove_var("AXTERMINATOR_SECURITY_MODE") };
 }
@@ -1748,7 +1748,7 @@ fn ax_session_info_returns_all_required_fields() {
     let result = super::handle_ax_session_info(&json!({}), &registry);
     // THEN: success with the four required keys present
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert!(v["connected_apps"].is_array());
     assert!(v["tool_count"].is_number());
     assert!(v["security_mode"].is_string());
@@ -1765,7 +1765,7 @@ fn ax_session_info_security_mode_reflects_env() {
     // WHEN: calling the handler
     let result = super::handle_ax_session_info(&json!({}), &registry);
     // THEN: security_mode field is "sandboxed"
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["security_mode"], "sandboxed");
     // cleanup
     unsafe { std::env::remove_var("AXTERMINATOR_SECURITY_MODE") };
@@ -1778,7 +1778,7 @@ fn ax_session_info_version_is_non_empty() {
     // WHEN: calling the handler
     let result = super::handle_ax_session_info(&json!({}), &registry);
     // THEN: version is a non-empty string (set from CARGO_PKG_VERSION)
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert!(!v["version"].as_str().unwrap_or("").is_empty());
 }
 
@@ -1789,7 +1789,7 @@ fn ax_session_info_connected_apps_is_empty_with_fresh_registry() {
     // WHEN: calling the handler
     let result = super::handle_ax_session_info(&json!({}), &registry);
     // THEN: connected_apps is an empty array
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["connected_apps"].as_array().unwrap().len(), 0);
 }
 
@@ -1813,7 +1813,7 @@ fn ax_undo_missing_app_returns_error() {
     let result = super::handle_ax_undo(&json!({}));
     // THEN: error payload
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -1823,7 +1823,7 @@ fn ax_undo_returns_correct_undone_count() {
     let result = super::handle_ax_undo(&json!({"app": "Ghost", "count": 1}));
     // THEN: undone field equals the requested count, ok=true
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["undone"], 1);
     assert_eq!(v["app"], "Ghost");
     assert_eq!(v["ok"], true);
@@ -1835,7 +1835,7 @@ fn ax_undo_clamps_count_above_maximum() {
     // WHEN: dispatching
     let result = super::handle_ax_undo(&json!({"app": "Finder", "count": 999}));
     // THEN: undone is clamped to 50
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["undone"], 50);
 }
 
@@ -1845,7 +1845,7 @@ fn ax_undo_defaults_to_one_when_count_absent() {
     // WHEN: dispatching
     let result = super::handle_ax_undo(&json!({"app": "Notes"}));
     // THEN: undone defaults to 1
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["undone"], 1);
 }
 
@@ -1966,7 +1966,7 @@ fn ax_visual_diff_missing_app_returns_error() {
     let result = super::handle_ax_visual_diff(&json!({"baseline": "SGVsbG8="}), &registry);
     // THEN: error mentions missing field
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -1977,7 +1977,7 @@ fn ax_visual_diff_missing_baseline_returns_error() {
     let result = super::handle_ax_visual_diff(&json!({"app": "Safari"}), &registry);
     // THEN: error mentions missing field
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -1991,7 +1991,7 @@ fn ax_visual_diff_invalid_base64_returns_error() {
     );
     // THEN: decode error propagated
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("baseline decode failed"));
+    assert!(result.text().contains("baseline decode failed"));
 }
 
 #[test]
@@ -2005,7 +2005,7 @@ fn ax_visual_diff_unconnected_app_returns_error() {
     );
     // THEN: error from registry lookup
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("not connected"));
+    assert!(result.text().contains("not connected"));
 }
 
 #[test]
@@ -2202,7 +2202,7 @@ fn ax_a11y_audit_missing_app_returns_error() {
     let result = super::handle_ax_a11y_audit(&json!({}), &registry);
     // THEN: error mentions missing field
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("Missing"));
+    assert!(result.text().contains("Missing"));
 }
 
 #[test]
@@ -2213,7 +2213,7 @@ fn ax_a11y_audit_unconnected_app_returns_error() {
     let result = super::handle_ax_a11y_audit(&json!({"app": "GhostApp"}), &registry);
     // THEN: error from registry lookup
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("not connected"));
+    assert!(result.text().contains("not connected"));
 }
 
 #[test]
@@ -2705,7 +2705,7 @@ fn ax_record_click_action_type_increments_event_count() {
     }));
     // THEN: success, event_count=1
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["recorded_action_type"], "click");
     assert!(v["event_count"].as_u64().unwrap() >= 1);
 }
@@ -2723,7 +2723,7 @@ fn ax_record_type_action_type_records_text() {
     }));
     // THEN: success
     assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
     assert_eq!(v["recorded_action_type"], "type");
 }
 
@@ -2737,7 +2737,7 @@ fn ax_record_unknown_action_type_returns_error() {
     }));
     // THEN: error mentioning the unknown action_type
     assert!(result.is_error);
-    assert!(result.content[0].text.contains("teleport"));
+    assert!(result.text().contains("teleport"));
 }
 
 // -----------------------------------------------------------------------

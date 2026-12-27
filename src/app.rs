@@ -6,6 +6,8 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use core_graphics::geometry::CGRect;
+
 use crate::accessibility::{
     self, AXUIElementRef, attributes, create_application_element, get_attribute,
 };
@@ -69,6 +71,16 @@ impl AXApp {
     /// Screenshot — returns `AXResult` for Rust-native callers.
     pub fn screenshot_native(&self) -> AXResult<Vec<u8>> {
         self.capture_screenshot()
+    }
+
+    /// The frontmost window as PNG, and its frame in screen points.
+    pub(crate) fn screenshot_with_frame(&self) -> AXResult<(Vec<u8>, CGRect)> {
+        let (wid, frame) = self.frontmost_window()?;
+        let frame =
+            frame.ok_or_else(|| AXError::SystemError("The window has no position".into()))?;
+        let png = Self::capture_window(wid)?
+            .ok_or_else(|| AXError::ActionFailed("The window could not be captured".into()))?;
+        Ok((png, frame))
     }
 
     /// Windows — returns `AXResult` for Rust-native callers.
@@ -223,7 +235,15 @@ impl AXApp {
     /// a region-based capture derived from the AX window bounds when the
     /// primary method fails.
     fn capture_screenshot(&self) -> AXResult<Vec<u8>> {
-        let wid = self.cg_window_id()?;
+        let (wid, _) = self.frontmost_window()?;
+        match Self::capture_window(wid)? {
+            Some(png) => Ok(png),
+            None => self.capture_screenshot_fallback(),
+        }
+    }
+
+    /// Capture one window without its shadow; `None` when macOS refuses.
+    fn capture_window(wid: u32) -> AXResult<Option<Vec<u8>>> {
         let temp_dir = tempfile::Builder::new()
             .prefix("axterminator_screenshot_")
             .tempdir()
@@ -240,19 +260,20 @@ impl AXApp {
             .map_err(|e| AXError::SystemError(e.to_string()))?;
 
         if !output.status.success() {
-            return self.capture_screenshot_fallback();
+            return Ok(None);
         }
 
-        let data = std::fs::read(&temp_path).map_err(|e| AXError::SystemError(e.to_string()))?;
-        Ok(data)
+        std::fs::read(&temp_path)
+            .map(Some)
+            .map_err(|e| AXError::SystemError(e.to_string()))
     }
 
-    /// Return the `CGWindowID` for this app's frontmost normal window.
+    /// Return the `CGWindowID` and frame of this app's frontmost normal window.
     ///
     /// Iterates the system-wide window list via `CGWindowListCopyWindowInfo`,
     /// filters by owner PID and window layer 0 (normal windows only, excluding
     /// menu bars, overlays, and other system-managed layers), and returns the
-    /// first matching window number.
+    /// first match. The frame is in screen points, origin at the top left.
     ///
     /// # Safety
     ///
@@ -260,7 +281,7 @@ impl AXApp {
     /// plain integer constants and the function does not dereference any
     /// caller-supplied pointer. All CF objects are wrapped immediately under
     /// ownership/get rules, so no leaks occur on the Rust side.
-    fn cg_window_id(&self) -> AXResult<u32> {
+    fn frontmost_window(&self) -> AXResult<(u32, Option<CGRect>)> {
         use core_foundation::array::CFArray;
         use core_foundation::base::{CFType, TCFType};
         use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
@@ -294,6 +315,7 @@ impl AXApp {
         let pid_key = CFString::new("kCGWindowOwnerPID");
         let wid_key = CFString::new("kCGWindowNumber");
         let layer_key = CFString::new("kCGWindowLayer");
+        let bounds_key = CFString::new("kCGWindowBounds");
 
         for i in 0..array.len() {
             let Some(entry) = array.get(i) else { continue };
@@ -338,7 +360,11 @@ impl AXApp {
                 CFNumber::wrap_under_get_rule(wid_cf.as_concrete_TypeRef() as CFNumberRef)
             };
             if let Some(wid) = wid_num.to_i32() {
-                return Ok(wid as u32);
+                let frame = dict
+                    .find(&bounds_key)
+                    .and_then(|bounds| bounds.downcast::<CFDictionary>())
+                    .and_then(|bounds| CGRect::from_dict_representation(&bounds));
+                return Ok((wid as u32, frame));
             }
         }
 

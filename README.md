@@ -215,7 +215,7 @@ The binding architecture decision is [ADR-0001: AX-first With Vision Fallback](d
 
 **What app surfaces does axterminator cover?**
 
-Any macOS app that exposes the Accessibility API: all native AppKit/SwiftUI apps, Electron apps, web apps in Chrome/Safari/Firefox, terminal apps. Canvas-only surfaces (Figma canvas, game renderers, video players) use `ax_find_visual`: a separate call that returns a screenshot plus an MCP sampling request, so your own model locates the element. `ax_find` never switches to it by itself. If your client does not support sampling, the call returns an error. With `AXTERMINATOR_PRIORITY_MODE=explicit` it checks the accessibility tree first and skips the screenshot when it finds a match.
+Any macOS app that exposes the Accessibility API: all native AppKit/SwiftUI apps, Electron apps, web apps in Chrome/Safari/Firefox, terminal apps. Canvas-only surfaces (Figma canvas, game renderers, video players) use `ax_find_visual`: a separate call that returns a picture of the window and its position on screen, so your own model locates the element. `ax_find` never switches to it by itself. It works in any client that can show pictures to its model. With `AXTERMINATOR_PRIORITY_MODE=explicit` it checks the accessibility tree first and skips the screenshot when it finds a match.
 
 **Does it work with agents that are already doing computer use?**
 

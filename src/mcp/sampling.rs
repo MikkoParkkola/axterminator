@@ -118,7 +118,7 @@ pub enum SamplingRole {
     Assistant,
 }
 
-/// Content of a sampling message — either plain text or a base64-encoded image.
+/// Content of a sampling message or a tool result: plain text or a base64-encoded image.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum SamplingContent {
@@ -142,11 +142,20 @@ impl SamplingContent {
     /// Build an image content item from raw PNG bytes (base64-encoded internally).
     #[must_use]
     pub fn png(bytes: &[u8]) -> Self {
+        Self::image(bytes, "image/png")
+    }
+
+    /// Build an image content item from raw JPEG bytes (base64-encoded internally).
+    #[must_use]
+    pub fn jpeg(bytes: &[u8]) -> Self {
+        Self::image(bytes, "image/jpeg")
+    }
+
+    fn image(bytes: &[u8], mime_type: &'static str) -> Self {
         use base64::Engine as _;
-        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
         Self::Image {
-            data,
-            mime_type: "image/png",
+            data: base64::engine::general_purpose::STANDARD.encode(bytes),
+            mime_type,
         }
     }
 }

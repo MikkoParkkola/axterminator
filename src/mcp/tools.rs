@@ -318,7 +318,7 @@ fn tool_ax_screenshot() -> Tool {
         name: "ax_screenshot",
         title: "Take a screenshot",
         description: "Capture a screenshot of an app or a specific element without stealing focus. \
-            Returns base64-encoded PNG data.",
+            Returns the picture as a PNG image.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -365,11 +365,10 @@ fn tool_ax_find_visual() -> Tool {
         name: "ax_find_visual",
         title: "Find element via visual AI detection",
         description: "Locate a UI element by natural-language description when ax_find cannot. \
-            Returns a screenshot plus an MCP sampling request, so your own model finds the \
-            element; this server runs no vision model. Returns an error when the client does \
-            not support sampling: then call ax_screenshot and read the image yourself. With \
-            AXTERMINATOR_PRIORITY_MODE=explicit, an accessibility match is returned first, \
-            without a screenshot.",
+            Returns a picture of the window and the window's position on screen: find the \
+            element in the picture yourself, then use ax_click_at. This server runs no vision \
+            model. With AXTERMINATOR_PRIORITY_MODE=explicit, an accessibility match is returned \
+            first, without a picture.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -566,13 +565,13 @@ mod tests {
     }
 
     #[test]
-    fn ax_find_visual_names_sampling_and_no_tool_asks_for_an_api_key() {
+    fn ax_find_visual_needs_no_client_feature_and_no_tool_asks_for_an_api_key() {
         let tools = all_tools();
         let visual = tools
             .iter()
             .find(|tool| tool.name == "ax_find_visual")
             .expect("ax_find_visual tool exists");
-        assert!(visual.description.contains("MCP sampling"));
+        assert!(!visual.description.contains("sampling"));
         for tool in &tools {
             assert!(!tool.description.contains("_API_KEY"), "{}", tool.name);
         }
@@ -597,7 +596,7 @@ mod tests {
         let mut out = Vec::<u8>::new();
         let result = call_tool("ax_nonexistent", &json!({}), &registry, &mut out);
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("Unknown tool"));
+        assert!(result.text().contains("Unknown tool"));
     }
 
     #[test]
@@ -607,7 +606,7 @@ mod tests {
         let mut out = Vec::<u8>::new();
         let result = call_tool("ax_is_accessible", &json!({}), &registry, &mut out);
         // Result content is valid JSON
-        let parsed: Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let parsed: Value = serde_json::from_str(result.text()).unwrap();
         assert!(parsed.get("enabled").is_some());
     }
 
@@ -617,7 +616,7 @@ mod tests {
         let mut out = Vec::<u8>::new();
         let result = call_tool("ax_connect", &json!({}), &registry, &mut out);
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("Missing"));
+        assert!(result.text().contains("Missing"));
     }
 
     #[test]
@@ -631,7 +630,7 @@ mod tests {
             &mut out,
         );
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("not connected"));
+        assert!(result.text().contains("not connected"));
     }
 
     #[test]

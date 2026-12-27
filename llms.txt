@@ -217,7 +217,7 @@ After connecting, call `tools/list` to get the full schema. Core tools:
 - `ax_drag` — drag between coordinates
 - `ax_key_press` — send keyboard shortcuts
 - `ax_assert` — assert element state
-- `ax_find_visual` — returns a screenshot plus a sampling request so your own model can locate the element
+- `ax_find_visual` — returns a picture of the window and its position on screen, so your own model can locate the element
 - `ax_visual_diff` — visual regression testing (compare screenshots against baseline)
 - `ax_a11y_audit` — WCAG accessibility compliance audit
 - `ax_clipboard` — read/write system clipboard

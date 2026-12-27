@@ -266,7 +266,7 @@ mod tests {
         let result =
             super::call_tool_extended("ax_list_apps", &json!({}), &registry, &mut out).unwrap();
         assert!(!result.is_error, "ax_list_apps should not error");
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert!(v["apps"].is_array(), "apps field must be an array");
     }
 
@@ -282,7 +282,7 @@ mod tests {
         )
         .unwrap();
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("Missing"));
+        assert!(result.text().contains("Missing"));
     }
 
     #[test]
@@ -293,7 +293,7 @@ mod tests {
             super::call_tool_extended("ax_scroll", &json!({"app": "Finder"}), &registry, &mut out)
                 .unwrap();
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("Missing"));
+        assert!(result.text().contains("Missing"));
     }
 
     #[test]
@@ -308,7 +308,7 @@ mod tests {
         )
         .unwrap();
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("not connected"));
+        assert!(result.text().contains("not connected"));
     }
 
     #[test]
@@ -381,7 +381,7 @@ mod tests {
         .unwrap();
         // THEN: error returned (not connected)
         assert!(result.is_error, "should error for unconnected app");
-        assert!(result.content[0].text.contains("not connected"));
+        assert!(result.text().contains("not connected"));
     }
 
     #[test]
@@ -399,7 +399,7 @@ mod tests {
         .unwrap();
         // THEN: falls through to normal path → same "not connected" error
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("not connected"));
+        assert!(result.text().contains("not connected"));
     }
 
     #[test]
@@ -470,7 +470,7 @@ mod tests {
         )
         .unwrap();
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("not connected"));
+        assert!(result.text().contains("not connected"));
     }
 
     // -----------------------------------------------------------------------

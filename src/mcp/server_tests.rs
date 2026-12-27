@@ -826,60 +826,6 @@ fn initialize_response_advertises_sampling_capability() {
 }
 
 #[test]
-fn client_supports_sampling_false_when_not_advertised() {
-    // GIVEN: fresh server
-    let mut s = Server::new();
-    // WHEN: client initialises without sampling capability
-    let req = make_request(
-        71,
-        "initialize",
-        Some(json!({
-            "protocolVersion": "2025-11-05",
-            "capabilities": {},
-            "clientInfo": {"name": "no-sampling-client", "version": "1"}
-        })),
-    );
-    s.handle(&req, &mut Vec::<u8>::new());
-    // THEN: server does not set the flag
-    assert!(
-        !s.client_supports_sampling,
-        "client_supports_sampling should be false when client omits sampling capability"
-    );
-}
-
-#[test]
-fn client_supports_sampling_true_when_advertised() {
-    // GIVEN: fresh server
-    let mut s = Server::new();
-    // WHEN: client initialises WITH sampling capability
-    let req = make_request(
-        72,
-        "initialize",
-        Some(json!({
-            "protocolVersion": "2025-11-05",
-            "capabilities": {
-                "sampling": { "createMessage": {} }
-            },
-            "clientInfo": {"name": "claude-code", "version": "2.0"}
-        })),
-    );
-    s.handle(&req, &mut Vec::<u8>::new());
-    // THEN: server records that the client supports sampling
-    assert!(
-        s.client_supports_sampling,
-        "client_supports_sampling should be true when client advertises sampling"
-    );
-}
-
-#[test]
-fn client_supports_sampling_false_by_default_before_initialize() {
-    // GIVEN: fresh, uninitialised server
-    let s = Server::new();
-    // THEN: flag defaults to false
-    assert!(!s.client_supports_sampling);
-}
-
-#[test]
 fn sampling_create_message_is_method_not_found_from_server_side() {
     // GIVEN: initialized server — sampling/createMessage is a CLIENT-to-LLM
     //        call, not a server method. The server should not handle it.

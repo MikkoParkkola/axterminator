@@ -7,9 +7,8 @@ screenshot and a natural-language description.
 ## Where the Model Runs
 
 AXTerminator does not run or configure a vision model itself, and it reads no
-VLM API key. It hands the work to the MCP client through sampling
-(`sampling/createMessage`), so the element is located by whichever model your
-agent already uses.
+VLM API key. It returns a picture, and the agent that called the tool finds the
+element in it. Any agent that can look at pictures can use the tool.
 
 ## Usage
 
@@ -30,25 +29,21 @@ Call the tool with the connected app and a description:
 1. If `AXTERMINATOR_PRIORITY_MODE=explicit` and the accessibility tree already
    holds a candidate scoring at least 0.3 for the description, the tool returns
    that element with `visual_skipped: true` and never takes a screenshot.
-2. Otherwise the tool checks whether the client advertises the MCP sampling
-   capability. If it does not, the call returns an error suggesting you capture
-   the app with `ax_screenshot` and run an external vision model yourself.
-3. With sampling available, the tool takes a screenshot and returns
-   `screenshot_b64` plus a ready-made `sampling_request` for
-   `sampling/createMessage`.
-4. Your client sends that request to its own model, which replies with
-   `{"found": true, "x": <int>, "y": <int>, "description": "..."}`.
-5. Feed those coordinates to `ax_click_at`.
+2. Otherwise the tool returns a picture of the app's front window, plus the
+   window's position on screen in points:
+   `"window": {"x": 200, "y": 150, "width": 920, "height": 492}`.
+3. Your agent finds the element and estimates its centre as fractions of the
+   picture's width and height. Fractions stay right when the picture is shrunk
+   and on any display scale.
+4. It calls `ax_click_at` with `x = window.x + across * window.width` and
+   `y = window.y + down * window.height`, rounded to whole numbers.
 
-```
-ax_find_visual  ->  screenshot + sampling request
-                        |
-              client model (sampling/createMessage)
-                        |
-              {"found": true, "x": 450, "y": 120}
-                        |
-                   ax_click_at
-```
+For an element halfway across and a quarter down that window, that is
+`200 + 0.5 * 920 = 660` and `150 + 0.25 * 492 = 273`.
+
+The picture shows the window even where other windows cover it, but
+`ax_click_at` clicks whatever is in front at that point. Bring the window to the
+front first.
 
 ## Tips
 
