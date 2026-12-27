@@ -14,26 +14,33 @@ cargo build --release --features "cli,audio"
 
 | Tool | Description |
 |------|-------------|
-| `ax_listen` | Capture microphone or system audio, transcribe via SFSpeechRecognizer |
+| `ax_listen` | Capture microphone or system audio, transcribe on the Mac |
 | `ax_speak` | Text-to-speech via system, Kokoro, or Piper engines |
 | `ax_audio_voices` | List installed macOS speech voices |
 | `ax_audio_devices` | List available audio input/output devices |
 
 ## Speech Recognition
 
-AXTerminator captures audio at **native 48kHz sample rate** and transcribes on-device using Apple's SFSpeechRecognizer. No cloud API required.
+AXTerminator captures audio at **native 48kHz sample rate** and transcribes on the Mac with Apple's speech recognition. No audio leaves it.
 
 ### Requirements
 
-- **Dictation** must be enabled: System Settings > Keyboard > Dictation
 - **Microphone permission** granted to your terminal app
+- macOS 26 or later: nothing else, for the languages Apple's current recogniser knows. The first use of a language downloads its model from Apple; if recording and downloading together take about a minute, `transcript_error` asks you to try again
+- Older macOS: turn on **Dictation** (System Settings > Keyboard > Dictation) and allow Speech Recognition when macOS asks
+
+A build made with an SDK older than macOS 26 always uses the older recogniser.
+
+If your own Rust program uses the `axterminator` crate with `audio`, build it with `MACOSX_DEPLOYMENT_TARGET=12.0` or later, so that it finds the Swift runtime. To start on macOS 12.0 to 12.2 it also needs `-C link-arg=-Wl,-weak_framework,ScreenCaptureKit` in `RUSTFLAGS`.
 
 ### How It Works
 
 1. CoreAudio captures from the default input device at 48kHz
 2. Audio is buffered and written as a WAV file
-3. SFSpeechRecognizer transcribes on-device
-4. CFRunLoop is pumped for callback delivery
+3. On macOS 26 or later, SpeechAnalyzer transcribes the file: SpeechTranscriber where it knows the language, else DictationTranscriber (54 languages and regions)
+4. On older macOS, or for a language neither knows, SFSpeechRecognizer does it
+
+If transcription fails, the answer has `transcript_error` with the reason and still contains the audio.
 
 !!! note "48kHz Native Capture"
     Earlier versions captured at 48kHz but wrote 16kHz WAV headers, causing garbled audio. v0.6.0 fixed this to write correct 48kHz headers, resolving speech recognition accuracy.

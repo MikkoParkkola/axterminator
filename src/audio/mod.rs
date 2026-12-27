@@ -6,7 +6,7 @@
 //! |-----------|-----|---------|
 //! | Microphone capture | `AVAudioEngine` (CoreAudio) | Requires TCC microphone permission |
 //! | System audio capture | `ScreenCaptureKit` (macOS 14+) | No Screen Recording permission needed |
-//! | Speech-to-text | `SFSpeechRecognizer` | On-device only — no cloud |
+//! | Speech-to-text | `SpeechAnalyzer`, before macOS 26 `SFSpeechRecognizer` | On-device only — no cloud |
 //! | Text-to-speech | `NSSpeechSynthesizer`, optional Kokoro/Piper | No network during synthesis |
 //!
 //! ## Quick start
