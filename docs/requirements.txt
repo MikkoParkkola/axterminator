@@ -1,15 +1,8 @@
 # Docs toolchain for .github/workflows/docs.yml (MIK-5221).
-# Entrypoints plus explicit floors for the Dependabot HIGH packages and certifi (PYSEC-2026-4320).
+# Entrypoints plus explicit floors for the packages they pull in that have had advisories.
 mkdocs-material>=9.8.3
 mkdocstrings[python]>=1.0.8
 pymdown-extensions>=13.1.2
-pillow>=13.0.0
 urllib3>=2.8.1
-python-multipart>=0.0.36
-PyJWT>=2.15.1
-pyasn1>=0.6.5
-cryptography>=50.0.2
-protobuf>=7.37.0
-GitPython>=3.2.1
 idna>=3.22
 certifi>=2026.11.20

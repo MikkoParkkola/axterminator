@@ -5,6 +5,12 @@
 **Runtime**: Pure Rust (unified `axterminator` binary) | **Python API**: Historical design, not shipped in the current crate
 **Author**: Mikko Parkkola
 
+> **Visual search was built differently from this design.** Every part below about a
+> server-side vision model is history: its API key, its backends, its rate limit, an
+> automatic fallback from `ax_find`, and coordinates or annotated screenshots in the
+> result. The server runs no vision model. `ax_find_visual` is a separate call that
+> hands the work to the client's own model. See [Visual search](../guide/vlm.md).
+
 ---
 
 ## 1. Vision
@@ -24,9 +30,8 @@ macOS.
 
 1. **Background-first**: Every operation defaults to background mode. The user's
    active window is never disturbed unless explicitly requested.
-2. **Accessibility + Vision**: Accessibility API is the primary channel. VLM visual
-   detection is the automatic fallback when accessibility fails (canvas, WebGL,
-   shadow DOM).
+2. **Accessibility + Vision**: Accessibility API is the primary channel. When it
+   fails (canvas, WebGL, shadow DOM), the agent can call `ax_find_visual`.
 3. **Sub-millisecond core**: The Rust core operates at ~379us per element access.
    The MCP protocol layer adds transport overhead but never blocks the core path.
 4. **Progressive disclosure**: Simple tools for common tasks, resources for rich
@@ -511,8 +516,7 @@ After installation, configure your MCP client to use the binary directly:
       "command": "axterminator",
       "args": ["mcp", "serve", "--stdio"],
       "env": {
-        "AXTERMINATOR_LOG_LEVEL": "info",
-        "ANTHROPIC_API_KEY": "sk-ant-..."
+        "AXTERMINATOR_LOG_LEVEL": "info"
       }
     }
   }
@@ -809,7 +813,7 @@ persistent references across calls without re-searching.
 
 #### ax_find_visual
 
-Find element using AI vision when accessibility fails.
+Find element using AI vision when accessibility fails. Not built as shown here: see the note at the top.
 
 ```json
 {
@@ -3014,8 +3018,6 @@ progress. `server.py` deprecated but still functional.
 | `AXTERMINATOR_VLM_RATE_LIMIT` | `10` | Max VLM calls per minute |
 | `AXTERMINATOR_SCRIPT_RATE_LIMIT` | `5` | Max AppleScript calls per minute |
 | `AXTERMINATOR_AUDIT_LOG` | `~/.local/share/axterminator/audit.jsonl` | Audit log path |
-| `ANTHROPIC_API_KEY` | (none) | Anthropic VLM API key |
-| `OPENAI_API_KEY` | (none) | OpenAI VLM API key |
 
 ### 21.2 Configuration File
 
@@ -3061,8 +3063,7 @@ For Claude Desktop / Claude Code:
       "command": "axterminator",
       "args": ["mcp", "serve"],
       "env": {
-        "AXTERMINATOR_LOG_LEVEL": "info",
-        "ANTHROPIC_API_KEY": "sk-ant-..."
+        "AXTERMINATOR_LOG_LEVEL": "info"
       }
     }
   }
