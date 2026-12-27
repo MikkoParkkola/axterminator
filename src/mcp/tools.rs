@@ -704,6 +704,19 @@ mod tests {
         }
     }
 
+    /// MCP 2025-11-25: a tool that lists an `outputSchema` must answer with
+    /// `structuredContent`. Results here carry text only, and strict clients
+    /// reject every call to a tool that breaks the rule.
+    #[test]
+    fn no_tool_promises_a_structured_result() {
+        let result = serde_json::to_value(ToolCallResult::ok("{}")).unwrap();
+        assert!(result.get("structuredContent").is_none());
+        for tool in all_tools() {
+            let listed = serde_json::to_value(&tool).unwrap();
+            assert!(listed.get("outputSchema").is_none(), "{}", tool.name);
+        }
+    }
+
     #[test]
     fn call_tool_unknown_name_returns_error() {
         let registry = Arc::new(AppRegistry::default());
