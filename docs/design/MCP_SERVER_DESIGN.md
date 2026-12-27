@@ -11,7 +11,7 @@
 > result. The server runs no vision model. `ax_find_visual` is a separate call that
 > hands the work to the client's own model. See [Visual search](../guide/vlm.md).
 >
-> **Every result is one text block.** A success holds JSON; a failure holds a plain
+> **Every completed tool call returns one text block.** A success holds JSON; a failure holds a plain
 > message and sets `isError`. The server sends no `structuredContent` and no
 > `ImageContent`, so no tool lists an `outputSchema`. The parts below that show any of
 > these, the wire examples included, are the original design.
@@ -1076,14 +1076,11 @@ Capture a screenshot of an application or one element.
   "inputSchema": {
     "type": "object",
     "properties": {
-      "app": { "type": "string", "description": "App name (omit for full screen)" },
-      "window_index": { "type": "integer", "description": "Specific window (default: frontmost)", "default": 0 },
-      "region": {
-        "type": "object",
-        "properties": { "x": {"type":"integer"}, "y": {"type":"integer"}, "w": {"type":"integer"}, "h": {"type":"integer"} },
-        "description": "Optional sub-region to capture"
-      }
-    }
+      "app": { "type": "string" },
+      "query": { "type": "string", "description": "Optional element to crop to. Captures whole app if omitted." }
+    },
+    "required": ["app"],
+    "additionalProperties": false
   },
   "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
 }
