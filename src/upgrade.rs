@@ -100,6 +100,14 @@ struct WhatsNew {
 
 static WHATS_NEW: &[WhatsNew] = &[
     WhatsNew {
+        version: SemVer(0, 11, 2),
+        items: &[
+            "The tools work in Claude Code and other agents built on the official JavaScript MCP client",
+            "Typing keeps emoji; they were dropped without an error",
+            "Security: updated libraries clear published advisories, among them a crash on deeply nested JSON",
+        ],
+    },
+    WhatsNew {
         version: SemVer(0, 11, 1),
         items: &[
             "An untrusted process asks macOS to show the Accessibility prompt and opens the privacy pane. The switch stays manual. Restart this process if a retry still reports disabled",

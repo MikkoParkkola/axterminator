@@ -278,15 +278,12 @@ impl AXElement {
         }
 
         // Key down
-        if let Ok(key_down) = CGEvent::new_keyboard_event(source.clone(), key_code, true) {
-            // Set the Unicode character
-            key_down.set_string_from_utf16_unchecked(&[ch as u16]);
+        if let Ok(key_down) = character_event(source, ch, key_code, true) {
             key_down.post_to_pid(pid);
             std::thread::sleep(Duration::from_millis(10));
 
             // Key up
-            if let Ok(key_up) = CGEvent::new_keyboard_event(source.clone(), key_code, false) {
-                key_up.set_string_from_utf16_unchecked(&[ch as u16]);
+            if let Ok(key_up) = character_event(source, ch, key_code, false) {
                 key_up.post_to_pid(pid);
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -476,6 +473,18 @@ impl AXElement {
     }
 }
 
+/// A key event that carries `ch` itself, whatever the keyboard layout.
+fn character_event(
+    source: &core_graphics::event_source::CGEventSource,
+    ch: char,
+    key_code: u16,
+    down: bool,
+) -> Result<core_graphics::event::CGEvent, ()> {
+    let event = core_graphics::event::CGEvent::new_keyboard_event(source.clone(), key_code, down)?;
+    event.set_string_from_utf16_unchecked(ch.encode_utf16(&mut [0; 2]));
+    Ok(event)
+}
+
 /// Convert a character to macOS virtual key code
 ///
 /// Returns (`key_code`, `needs_shift`)
@@ -559,6 +568,38 @@ mod tests {
     /// Helper to check if accessibility is enabled
     fn check_accessibility() -> bool {
         accessibility::check_accessibility_enabled()
+    }
+
+    #[test]
+    fn character_event_carries_the_whole_character() {
+        use core_graphics::event::CGEvent;
+        use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
+        use foreign_types::ForeignType;
+
+        unsafe extern "C" {
+            fn CGEventKeyboardGetUnicodeString(
+                event: *mut <CGEvent as ForeignType>::CType,
+                max: usize,
+                length: *mut usize,
+                buffer: *mut u16,
+            );
+        }
+
+        let source = CGEventSource::new(CGEventSourceStateID::Private).unwrap();
+        for ch in ['a', '\u{e9}', '\u{20ac}', '\u{1f600}'] {
+            let event = character_event(&source, ch, char_to_keycode(ch).0, true).unwrap();
+            let (mut buffer, mut length) = ([0_u16; 4], 0);
+            // SAFETY: the event is live, and `max` is the length of `buffer`.
+            unsafe {
+                CGEventKeyboardGetUnicodeString(
+                    event.as_ptr(),
+                    buffer.len(),
+                    &raw mut length,
+                    buffer.as_mut_ptr(),
+                );
+            }
+            assert_eq!(String::from_utf16_lossy(&buffer[..length]), ch.to_string());
+        }
     }
 
     #[test]

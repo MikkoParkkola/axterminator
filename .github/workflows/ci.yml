@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Dependabot's updates merge with a workflow token, and GitHub starts no push
+  # run for those. This weekly run, a day after they land, checks main itself.
+  schedule:
+    - cron: "17 5 * * 2"
 
 env:
   CARGO_TERM_COLOR: always
@@ -135,3 +139,9 @@ jobs:
       # All-features coverage is handled by the check/test/clippy jobs; keeping
       # this as `cargo check` avoids release/LTO link cost on every PR.
       - run: cargo check --benches
+      # Source installs may use the oldest compiler that Cargo.toml promises.
+      - name: Check with the oldest supported compiler
+        run: |
+          oldest="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          rustup toolchain install "$oldest" --profile minimal
+          cargo "+$oldest" check --locked
