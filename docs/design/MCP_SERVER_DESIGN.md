@@ -511,8 +511,7 @@ After installation, configure your MCP client to use the binary directly:
       "command": "axterminator",
       "args": ["mcp", "serve", "--stdio"],
       "env": {
-        "AXTERMINATOR_LOG_LEVEL": "info",
-        "ANTHROPIC_API_KEY": "sk-ant-..."
+        "AXTERMINATOR_LOG_LEVEL": "info"
       }
     }
   }
@@ -3014,8 +3013,6 @@ progress. `server.py` deprecated but still functional.
 | `AXTERMINATOR_VLM_RATE_LIMIT` | `10` | Max VLM calls per minute |
 | `AXTERMINATOR_SCRIPT_RATE_LIMIT` | `5` | Max AppleScript calls per minute |
 | `AXTERMINATOR_AUDIT_LOG` | `~/.local/share/axterminator/audit.jsonl` | Audit log path |
-| `ANTHROPIC_API_KEY` | (none) | Anthropic VLM API key |
-| `OPENAI_API_KEY` | (none) | OpenAI VLM API key |
 
 ### 21.2 Configuration File
 
@@ -3061,8 +3058,7 @@ For Claude Desktop / Claude Code:
       "command": "axterminator",
       "args": ["mcp", "serve"],
       "env": {
-        "AXTERMINATOR_LOG_LEVEL": "info",
-        "ANTHROPIC_API_KEY": "sk-ant-..."
+        "AXTERMINATOR_LOG_LEVEL": "info"
       }
     }
   }

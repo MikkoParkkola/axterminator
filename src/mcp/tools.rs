@@ -471,9 +471,10 @@ fn tool_ax_find_visual() -> Tool {
     Tool {
         name: "ax_find_visual",
         title: "Find element via visual AI detection",
-        description: "Find a UI element using VLM (vision AI) when the accessibility tree fails. \
-            Takes a screenshot and uses AI to locate the element by natural-language description. \
-            Requires ANTHROPIC_API_KEY or OPENAI_API_KEY environment variable.",
+        description: "Locate a UI element by natural-language description when ax_find cannot. \
+            Returns a screenshot plus an MCP sampling request, so your own model finds the \
+            element; this server runs no vision model. Returns an error when the client does \
+            not support sampling: then call ax_screenshot and read the image yourself.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -686,6 +687,19 @@ mod tests {
         assert!(props["user_prompt"].is_object());
         assert_eq!(tool.input_schema["additionalProperties"], false);
         assert!(tool.output_schema["properties"]["source_priority"].is_object());
+    }
+
+    #[test]
+    fn ax_find_visual_names_sampling_and_no_tool_asks_for_an_api_key() {
+        let tools = all_tools();
+        let visual = tools
+            .iter()
+            .find(|tool| tool.name == "ax_find_visual")
+            .expect("ax_find_visual tool exists");
+        assert!(visual.description.contains("MCP sampling"));
+        for tool in &tools {
+            assert!(!tool.description.contains("_API_KEY"), "{}", tool.name);
+        }
     }
 
     #[test]

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `ax_find_visual`'s description no longer asks for an API key that nothing reads. It now says what the tool does: it returns a screenshot plus an MCP sampling request for your own model, or an error when the client does not support sampling. The README and ADR-0001 say the same.
+
 ### Security
 - **rustix 1.1.5 -> 1.1.6**, clearing RUSTSEC-2026-0486.
 
