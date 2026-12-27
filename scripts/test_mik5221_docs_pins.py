@@ -14,15 +14,10 @@ DOCS_YML = ROOT / ".github" / "workflows" / "docs.yml"
 REQUIREMENTS = ROOT / "docs" / "requirements.txt"
 CARGO_LOCK = ROOT / "Cargo.lock"
 
+# Only packages the docs toolchain really pulls in: a floor for any other package
+# installs it for nothing, and its advisories then fail the audit.
 FLOORS = {
-    "pillow": "13.0.0",
     "urllib3": "2.8.0",
-    "python-multipart": "0.0.32",
-    "PyJWT": "2.15.1",
-    "pyasn1": "0.6.4",
-    "cryptography": "50.0.2",
-    "protobuf": "7.36.2",
-    "GitPython": "3.2.1",
     "idna": "3.15",
     "certifi": "2026.10.19",
 }
