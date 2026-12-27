@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Dependabot's updates merge with a workflow token, and GitHub starts no push
+  # run for those. This weekly run, a day after they land, checks main itself.
+  schedule:
+    - cron: "17 5 * * 2"
 
 env:
   CARGO_TERM_COLOR: always

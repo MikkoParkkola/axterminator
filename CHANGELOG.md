@@ -7,8 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-27
+
 ### Security
-- **rustix 1.1.5 -> 1.1.6**, clearing RUSTSEC-2026-0486.
+- **serde_json 1.0.151 -> 1.0.157**, clearing RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. RUSTSEC-2026-0650 is a stack overflow while parsing untrusted JSON.
+- **url 2.5.8 -> 2.5.9**, clearing RUSTSEC-2026-0592 (stack overflow on nested `blob:` addresses).
+- **webpki-root-certs 1.0.7 -> 1.0.10**, clearing RUSTSEC-2026-0383 (trust in distrusted emSign certificates).
+- **rustix 1.1.4 -> 1.1.6**, clearing RUSTSEC-2026-0486.
+- **tokio 1.53.1 -> 1.54.2**, clearing RUSTSEC-2026-0386.
+
+### Changed
+- Other dependencies move to their current compatible versions, among them ort 2.0.0-rc.13 -> rc.15, lru 0.18.5 -> 0.19.2 and clap 4.6.7 -> 4.6.10. No tool or command changes.
 
 ## [0.11.1] - 2026-10-10
 
