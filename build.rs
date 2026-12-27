@@ -115,7 +115,7 @@ fn compile_speech_analyzer() {
     println!("cargo:rerun-if-env-changed=SDKROOT");
     let sdk = std::env::var("SDKROOT")
         .ok()
-        .filter(|path| std::path::Path::new(path).is_dir())
+        .filter(|sdk| std::path::Path::new(sdk).join("SDKSettings.json").is_file())
         .or_else(|| run("xcrun", &["--sdk", "macosx", "--show-sdk-path"]))
         .unwrap_or_default();
     let interface = format!(
