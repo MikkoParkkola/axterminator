@@ -18,7 +18,7 @@ use crate::instruction_sources::{
     select_effective_description, select_legacy_description, select_ui_fact,
 };
 use crate::mcp::elicitation::is_destructive_element;
-use crate::mcp::protocol::ToolCallResult;
+use crate::mcp::protocol::{ContentItem, ToolCallResult};
 use crate::mcp::tools::AppRegistry;
 
 // ---------------------------------------------------------------------------
@@ -40,7 +40,7 @@ pub(crate) fn handle_is_accessible() -> ToolCallResult {
         })
     };
     ToolCallResult {
-        content: vec![crate::mcp::protocol::ContentItem::text(result.to_string())],
+        content: vec![ContentItem::text(result.to_string())],
         is_error: !enabled,
     }
 }
@@ -346,23 +346,18 @@ pub(crate) fn handle_screenshot(args: &Value, registry: &Arc<AppRegistry>) -> To
             };
 
             match data_result {
-                Ok(bytes) => {
-                    use base64::Engine as _;
-                    let b64 = base64::engine::general_purpose::STANDARD.encode::<&[u8]>(&bytes);
-                    let size = bytes.len();
-                    ToolCallResult::ok(
-                        json!({
-                            "captured": true,
-                            "base64_png": b64,
-                            "size_bytes": size
-                        })
-                        .to_string(),
-                    )
-                }
+                Ok(bytes) => screenshot_result(&bytes),
                 Err(e) => ToolCallResult::error(format!("Screenshot failed: {e}")),
             }
         })
         .unwrap_or_else(ToolCallResult::error)
+}
+
+fn screenshot_result(png: &[u8]) -> ToolCallResult {
+    ToolCallResult::with_image(
+        json!({ "captured": true, "size_bytes": png.len() }).to_string(),
+        ContentItem::png(png),
+    )
 }
 
 pub(crate) fn handle_click_at(args: &Value) -> ToolCallResult {
@@ -745,6 +740,17 @@ mod tests {
     }
 
     #[test]
+    fn screenshot_result_keeps_the_picture_out_of_the_text() {
+        let v = serde_json::to_value(screenshot_result(&[1, 2, 3])).unwrap();
+        let text: Value = serde_json::from_str(v["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(text, json!({ "captured": true, "size_bytes": 3 }));
+        assert_eq!(
+            v["content"][1],
+            json!({ "type": "image", "data": "AQID", "mimeType": "image/png" })
+        );
+    }
+
+    #[test]
     fn extract_app_query_succeeds_with_valid_args() {
         let args = json!({"app": "Safari", "query": "Save"});
         let (app, query) = extract_app_query(&args).unwrap();
@@ -789,7 +795,7 @@ mod tests {
         let result = destructive_gate_error("Delete All Files");
         // THEN: error text names the query and the escape hatch
         assert!(result.is_error);
-        let msg = &result.content[0].text;
+        let msg = result.text();
         assert!(
             msg.contains("Delete All Files"),
             "query missing from: {msg}"

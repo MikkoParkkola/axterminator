@@ -318,7 +318,7 @@ fn tool_ax_screenshot() -> Tool {
         name: "ax_screenshot",
         title: "Take a screenshot",
         description: "Capture a screenshot of an app or a specific element without stealing focus. \
-            Returns base64-encoded PNG data.",
+            Returns the picture as a PNG image.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -597,7 +597,7 @@ mod tests {
         let mut out = Vec::<u8>::new();
         let result = call_tool("ax_nonexistent", &json!({}), &registry, &mut out);
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("Unknown tool"));
+        assert!(result.text().contains("Unknown tool"));
     }
 
     #[test]
@@ -607,7 +607,7 @@ mod tests {
         let mut out = Vec::<u8>::new();
         let result = call_tool("ax_is_accessible", &json!({}), &registry, &mut out);
         // Result content is valid JSON
-        let parsed: Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let parsed: Value = serde_json::from_str(result.text()).unwrap();
         assert!(parsed.get("enabled").is_some());
     }
 
@@ -617,7 +617,7 @@ mod tests {
         let mut out = Vec::<u8>::new();
         let result = call_tool("ax_connect", &json!({}), &registry, &mut out);
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("Missing"));
+        assert!(result.text().contains("Missing"));
     }
 
     #[test]
@@ -631,7 +631,7 @@ mod tests {
             &mut out,
         );
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("not connected"));
+        assert!(result.text().contains("not connected"));
     }
 
     #[test]

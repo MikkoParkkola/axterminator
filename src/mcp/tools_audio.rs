@@ -512,7 +512,7 @@ mod tests {
         let result = handle_ax_listen(&args);
         // THEN: is_error flag is set and error_code is duration_exceeded
         assert!(result.is_error);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["error_code"], "duration_exceeded");
     }
 
@@ -522,11 +522,7 @@ mod tests {
         let args = json!({});
         let result = handle_ax_speak(&args);
         assert!(result.is_error);
-        assert!(
-            result.content[0]
-                .text
-                .contains("Missing required field: text")
-        );
+        assert!(result.text().contains("Missing required field: text"));
     }
 
     #[test]
@@ -534,7 +530,7 @@ mod tests {
         let args = json!({ "text": "hello", "voice": "   " });
         let result = handle_ax_speak(&args);
         assert!(result.is_error);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["error_code"], "invalid_voice");
     }
 
@@ -543,19 +539,15 @@ mod tests {
         let args = json!({ "text": "hello", "engine": "festival" });
         let result = handle_ax_speak(&args);
         assert!(result.is_error);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["error_code"], "invalid_engine");
     }
 
     #[test]
     fn handle_ax_audio_voices_returns_valid_json_with_required_keys() {
         let result = handle_ax_audio_voices();
-        assert!(
-            !result.is_error,
-            "unexpected error: {}",
-            result.content[0].text
-        );
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        assert!(!result.is_error, "unexpected error: {}", result.text());
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert!(v["voice_count"].is_number());
         assert!(v["voices"].is_array());
     }
@@ -566,12 +558,8 @@ mod tests {
         // WHEN: ax_audio_devices is called
         let result = handle_ax_audio_devices();
         // THEN: parses as JSON with device_count and devices keys
-        assert!(
-            !result.is_error,
-            "unexpected error: {}",
-            result.content[0].text
-        );
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        assert!(!result.is_error, "unexpected error: {}", result.text());
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert!(v["device_count"].is_number());
         assert!(v["devices"].is_array());
     }
@@ -593,7 +581,7 @@ mod tests {
         // THEN: the audio tool is dispatched (returns Some, not None)
         assert!(result.is_some(), "ax_audio_devices should dispatch");
         let r = result.unwrap();
-        assert!(!r.is_error, "unexpected error: {}", r.content[0].text);
+        assert!(!r.is_error, "unexpected error: {}", r.text());
     }
 
     #[test]
@@ -611,7 +599,7 @@ mod tests {
         );
         assert!(result.is_some(), "ax_audio_voices should dispatch");
         let r = result.unwrap();
-        assert!(!r.is_error, "unexpected error: {}", r.content[0].text);
+        assert!(!r.is_error, "unexpected error: {}", r.text());
     }
 
     #[test]
@@ -631,7 +619,7 @@ mod tests {
         assert!(result.is_some());
         let r = result.unwrap();
         assert!(r.is_error);
-        let v: serde_json::Value = serde_json::from_str(&r.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(r.text()).unwrap();
         assert_eq!(v["error_code"], "duration_exceeded");
     }
 
@@ -684,7 +672,7 @@ mod tests {
         let result = handle_ax_listen(&args);
         // THEN: error with "invalid_engine" code (no hardware touched)
         assert!(result.is_error);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["error_code"], "invalid_engine");
     }
 
@@ -694,7 +682,7 @@ mod tests {
         let args = json!({ "duration": 99.0, "engine": "apple" });
         let result = handle_ax_listen(&args);
         assert!(result.is_error);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["error_code"], "duration_exceeded");
     }
 
@@ -705,7 +693,7 @@ mod tests {
         let args = json!({ "duration": 99.0, "engine": "parakeet" });
         let result = handle_ax_listen(&args);
         assert!(result.is_error);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["error_code"], "duration_exceeded");
     }
 }

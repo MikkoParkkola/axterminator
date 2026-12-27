@@ -252,7 +252,7 @@ mod tests {
         let result = super::handle_ax_browser_stop(&json!({}));
         // THEN: error payload
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("container_id"));
+        assert!(result.text().contains("container_id"));
     }
 
     #[test]
@@ -262,7 +262,7 @@ mod tests {
         let result = super::handle_ax_browser_launch(&json!({}));
         // THEN: error mentions Docker (not "Unknown browser" or similar)
         assert!(result.is_error);
-        let msg = &result.content[0].text;
+        let msg = result.text();
         // The error comes from Docker CLI not being reachable in CI — that's the correct path
         assert!(
             msg.contains("docker") || msg.contains("Failed"),

@@ -11,10 +11,11 @@
 > result. The server runs no vision model. `ax_find_visual` is a separate call that
 > hands the work to the client's own model. See [Visual search](../guide/vlm.md).
 >
-> **Every completed tool call returns one text block.** A success holds JSON; a failure holds a plain
-> message and sets `isError`. The server sends no `structuredContent` and no
-> `ImageContent`, so no tool lists an `outputSchema`. The parts below that show any of
-> these, the wire examples included, are the original design.
+> **Every completed tool call returns a text block first.** A success holds JSON; a
+> failure holds a message and sets `isError`. `ax_screenshot`, `ax_camera_capture` and
+> `ax_gesture_detect` add the picture as an image block. The server sends no
+> `structuredContent`, so no tool lists an `outputSchema`. The parts below that show
+> anything else, the wire examples included, are the original design.
 
 ---
 
@@ -648,7 +649,7 @@ version if supported, otherwise the latest version we support.
 | Sampling | YES | Screenshot interpretation, action planning |
 | Sampling with tools | YES | Multi-turn autonomous workflows |
 | Completions | YES | App names, element queries, prompt arguments |
-| Structured output | NO | Every result is one text block |
+| Structured output | NO | Results are text, plus an image block for pictures |
 | Authorization (HTTP) | YES | OAuth 2.1 for remote HTTP transport |
 
 ---
@@ -658,8 +659,8 @@ version if supported, otherwise the latest version we support.
 ### 4.1 Tool Design Philosophy
 
 Every tool carries `annotations` with semantic hints that help the client make better
-decisions about confirmation prompts, retry behavior, and caching. Every result
-is one text block. Tools that may take >2 seconds support
+decisions about confirmation prompts, retry behavior, and caching. Results are
+text, plus an image block for pictures. Tools that may take >2 seconds support
 task-augmented execution via `execution.taskSupport: "optional"`.
 
 Tool names follow the `ax_` namespace convention for discoverability. Tools are grouped
@@ -1086,7 +1087,7 @@ Capture a screenshot of an application or one element.
 }
 ```
 
-Returns JSON with `captured`, `base64_png` and `size_bytes`.
+Returns the picture as a PNG image block, after JSON with `captured` and `size_bytes`.
 
 #### ax_get_value
 
@@ -3126,7 +3127,7 @@ annotations additionally follow the semantic hint fields documented in the
 |----------------|:----:|:-----:|-------|
 | **Tools** | YES | 1 | 26 tools with annotations |
 | Tool annotations | YES | 1 | All 5 hint types on every tool |
-| Tool outputSchema | NO | - | Every result is one text block |
+| Tool outputSchema | NO | - | Results are text, plus an image block for pictures |
 | Tool execution (tasks) | YES | 4 | 7 tools support task augmentation |
 | **Resources** | YES | 2 | 3 static + 4 templates |
 | Resource subscriptions | YES | 2 | AX observer backed, 5 subscribable |

@@ -192,12 +192,8 @@ mod tests {
     #[ignore = "touches live macOS system APIs and is flaky under parallel cargo test"]
     fn handle_system_context_returns_valid_json() {
         let result = handle_ax_system_context();
-        assert!(
-            !result.is_error,
-            "unexpected error: {}",
-            result.content[0].text
-        );
-        let v: Value = serde_json::from_str(&result.content[0].text).unwrap();
+        assert!(!result.is_error, "unexpected error: {}", result.text());
+        let v: Value = serde_json::from_str(result.text()).unwrap();
         assert!(v["macos_version"].is_string());
         assert!(v["dark_mode"].is_boolean());
     }
@@ -206,12 +202,8 @@ mod tests {
     #[ignore = "touches the macOS pasteboard and is flaky under parallel cargo test"]
     fn handle_clipboard_read_returns_valid_json() {
         let result = handle_ax_clipboard(&json!({}));
-        assert!(
-            !result.is_error,
-            "unexpected error: {}",
-            result.content[0].text
-        );
-        let v: Value = serde_json::from_str(&result.content[0].text).unwrap();
+        assert!(!result.is_error, "unexpected error: {}", result.text());
+        let v: Value = serde_json::from_str(result.text()).unwrap();
         assert!(v["change_count"].is_number());
     }
 
@@ -221,11 +213,11 @@ mod tests {
         let test_text = "ax_context_test_67890";
         let write_result = handle_ax_clipboard(&json!({ "text": test_text }));
         assert!(!write_result.is_error);
-        let wv: Value = serde_json::from_str(&write_result.content[0].text).unwrap();
+        let wv: Value = serde_json::from_str(write_result.text()).unwrap();
         assert_eq!(wv["written"], true);
 
         let read_result = handle_ax_clipboard(&json!({}));
-        let rv: Value = serde_json::from_str(&read_result.content[0].text).unwrap();
+        let rv: Value = serde_json::from_str(read_result.text()).unwrap();
         assert_eq!(rv["text"].as_str(), Some(test_text));
     }
 }

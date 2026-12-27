@@ -75,7 +75,8 @@ the arrow keys, `f1`-`f20`, `a`-`z`, `0`-`9`, and combinations such as
 
 ## Screenshots
 
-`ax_screenshot` returns base64-encoded PNG data. Omit `query` for the whole
+`ax_screenshot` returns the picture as a PNG image, so a model that can look at
+images sees it. Omit `query` for the whole
 app, or pass one to crop to a single element:
 
 ```json

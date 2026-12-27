@@ -332,7 +332,7 @@ mod tests {
         let result = handle_ax_watch_start(&args, &state);
         // THEN: error returned
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("audio"));
+        assert!(result.text().contains("audio"));
     }
 
     #[tokio::test]
@@ -343,7 +343,7 @@ mod tests {
         let result = handle_ax_watch_stop(&state);
         // THEN: succeeds silently
         assert!(!result.is_error);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["stopped"], true);
     }
 
@@ -352,7 +352,7 @@ mod tests {
         let state = WatchState::new();
         let result = handle_ax_watch_status(&state);
         assert!(!result.is_error);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["audio_running"], false);
         assert_eq!(v["camera_running"], false);
     }
@@ -383,8 +383,8 @@ mod tests {
         let args = json!({ "audio": true, "camera": false, "vad_threshold_db": -30.0 });
         let result = handle_ax_watch_start(&args, &state);
         // THEN: started, message mentions threshold
-        assert!(!result.is_error, "{}", result.content[0].text);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        assert!(!result.is_error, "{}", result.text());
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["started"], true);
         assert!(v["message"].as_str().unwrap().contains("-30.0"));
         state.stop();
@@ -395,8 +395,8 @@ mod tests {
         let state = WatchState::new();
         let args = json!({ "audio": false, "camera": true, "camera_interval_ms": 5000 });
         let result = handle_ax_watch_start(&args, &state);
-        assert!(!result.is_error, "{}", result.content[0].text);
-        let v: serde_json::Value = serde_json::from_str(&result.content[0].text).unwrap();
+        assert!(!result.is_error, "{}", result.text());
+        let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
         assert!(v["message"].as_str().unwrap().contains("5000"));
         state.stop();
     }

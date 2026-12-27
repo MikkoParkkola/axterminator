@@ -556,12 +556,12 @@ mod tests {
             "transcribe": false,
             "screen": false
         }));
-        assert!(!start.is_error, "{}", start.content[0].text);
+        assert!(!start.is_error, "{}", start.text());
 
         // WHEN: status queried
         let status = handle_ax_capture_status();
         assert!(!status.is_error);
-        let v: Value = serde_json::from_str(&status.content[0].text).unwrap();
+        let v: Value = serde_json::from_str(status.text()).unwrap();
 
         // THEN: diff counters are present and zero (no screen capture occurred)
         assert_eq!(v["frames_captured"], 0, "frames_captured should be 0");
@@ -583,12 +583,8 @@ mod tests {
         let _ = handle_ax_stop_capture(&json!({}));
 
         let result = handle_ax_capture_status();
-        assert!(
-            !result.is_error,
-            "unexpected error: {}",
-            result.content[0].text
-        );
-        let v: Value = serde_json::from_str(&result.content[0].text).unwrap();
+        assert!(!result.is_error, "unexpected error: {}", result.text());
+        let v: Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["running"], false);
     }
 
@@ -602,7 +598,7 @@ mod tests {
 
         let result = handle_ax_get_transcription(&json!({}));
         assert!(result.is_error);
-        assert!(result.content[0].text.contains("No active capture session"));
+        assert!(result.text().contains("No active capture session"));
     }
 
     #[test]
@@ -615,7 +611,7 @@ mod tests {
 
         let result = handle_ax_stop_capture(&json!({}));
         assert!(!result.is_error);
-        let v: Value = serde_json::from_str(&result.content[0].text).unwrap();
+        let v: Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["stopped"], false);
     }
 
@@ -637,9 +633,9 @@ mod tests {
         // THEN: error returned, session still running
         assert!(result.is_error, "expected error for mismatched session_id");
         assert!(
-            result.content[0].text.contains("session_id mismatch"),
+            result.text().contains("session_id mismatch"),
             "unexpected error text: {}",
-            result.content[0].text
+            result.text()
         );
 
         // Cleanup
@@ -657,19 +653,15 @@ mod tests {
             "audio": false, "transcribe": false, "screen": false
         }));
         assert!(!start.is_error);
-        let sv: Value = serde_json::from_str(&start.content[0].text).unwrap();
+        let sv: Value = serde_json::from_str(start.text()).unwrap();
         let sid = sv["session_id"].as_str().unwrap().to_string();
 
         // WHEN: stop is called with the correct session_id
         let result = handle_ax_stop_capture(&json!({ "session_id": sid }));
 
         // THEN: success
-        assert!(
-            !result.is_error,
-            "unexpected error: {}",
-            result.content[0].text
-        );
-        let v: Value = serde_json::from_str(&result.content[0].text).unwrap();
+        assert!(!result.is_error, "unexpected error: {}", result.text());
+        let v: Value = serde_json::from_str(result.text()).unwrap();
         assert_eq!(v["stopped"], true);
     }
 
@@ -689,8 +681,8 @@ mod tests {
             "screen": false,
             "buffer_seconds": 5
         }));
-        assert!(!start_result.is_error, "{}", start_result.content[0].text);
-        let start_v: Value = serde_json::from_str(&start_result.content[0].text).unwrap();
+        assert!(!start_result.is_error, "{}", start_result.text());
+        let start_v: Value = serde_json::from_str(start_result.text()).unwrap();
         assert_eq!(start_v["started"], true);
         assert!(start_v["session_id"].is_string());
         let _session_id = start_v["session_id"].as_str().unwrap().to_string();
@@ -698,20 +690,20 @@ mod tests {
         // THEN: status shows running
         let status_result = handle_ax_capture_status();
         assert!(!status_result.is_error);
-        let sv: Value = serde_json::from_str(&status_result.content[0].text).unwrap();
+        let sv: Value = serde_json::from_str(status_result.text()).unwrap();
         assert_eq!(sv["running"], true);
 
         // AND: transcription returns empty segments (no audio captured)
         let tx_result = handle_ax_get_transcription(&json!({ "since_seconds": 30 }));
         assert!(!tx_result.is_error);
-        let tv: Value = serde_json::from_str(&tx_result.content[0].text).unwrap();
+        let tv: Value = serde_json::from_str(tx_result.text()).unwrap();
         assert!(tv["segments"].is_array());
         assert_eq!(tv["text"], "");
 
         // WHEN: stopped
         let stop_result = handle_ax_stop_capture(&json!({}));
         assert!(!stop_result.is_error);
-        let stop_v: Value = serde_json::from_str(&stop_result.content[0].text).unwrap();
+        let stop_v: Value = serde_json::from_str(stop_result.text()).unwrap();
         assert_eq!(stop_v["stopped"], true);
         assert!(stop_v["duration_ms"].is_number());
     }
@@ -788,7 +780,7 @@ mod tests {
         );
         assert!(result.is_some(), "ax_capture_status should dispatch");
         let r = result.unwrap();
-        assert!(!r.is_error, "unexpected error: {}", r.content[0].text);
+        assert!(!r.is_error, "unexpected error: {}", r.text());
     }
 
     #[test]

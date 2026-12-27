@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `ax_screenshot`, `ax_camera_capture` and `ax_gesture_detect` return the picture as an image, so a model can see it. Before, it arrived as text: one Finder window was 577,709 characters. Scripts that read `base64_png`, `image_base64` or `frame_base64` from the JSON must read the `data` of the image block instead. The command line is unchanged. In the Rust library, `mcp::protocol::ContentItem` is now an enum with a text and an image form; `ToolCallResult::text()` reads the text.
+
 ### Fixed
 - Agents built on the official JavaScript MCP client can use the tools. That client rejected every successful call, because each tool listed an `outputSchema` and no result carried `structuredContent`. Tools no longer list `outputSchema`; their results are unchanged. In the Rust library, `mcp::protocol::Tool` loses its `output_schema` field.
 - `ax_find_visual`'s description no longer asks for an API key that nothing reads. It now says what the tool does: it returns a screenshot plus an MCP sampling request for your own model, or an error when the client does not support sampling. With `AXTERMINATOR_PRIORITY_MODE=explicit` an accessibility match comes first. The README and ADR-0001 say the same.

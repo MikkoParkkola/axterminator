@@ -853,11 +853,7 @@ mod tests {
         let result = server.dispatch_tool("ax_click_at", &json!({"x": 0, "y": 0}), &mut out);
 
         assert!(result.is_error);
-        assert!(
-            result.content[0]
-                .text
-                .contains("cannot be scoped to an allowed app")
-        );
+        assert!(result.text().contains("cannot be scoped to an allowed app"));
         assert!(out.is_empty());
     }
 }
