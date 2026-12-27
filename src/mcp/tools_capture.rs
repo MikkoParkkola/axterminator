@@ -124,14 +124,6 @@ fn tool_ax_start_capture() -> Tool {
             },
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "started":    { "type": "boolean" },
-                "session_id": { "type": "string" }
-            },
-            "required": ["started", "session_id"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -157,14 +149,6 @@ fn tool_ax_stop_capture() -> Tool {
                 }
             },
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "stopped":     { "type": "boolean" },
-                "duration_ms": { "type": "integer" }
-            },
-            "required": ["stopped"]
         }),
         annotations: annotations::ACTION,
     }
@@ -198,27 +182,6 @@ fn tool_ax_get_transcription() -> Tool {
             },
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "segments": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "text":     { "type": "string" },
-                            "start_ms": { "type": "integer" },
-                            "end_ms":   { "type": "integer" },
-                            "speaker":  { "type": "string" }
-                        },
-                        "required": ["text", "start_ms", "end_ms"]
-                    }
-                },
-                "text":        { "type": "string", "description": "All segments joined" },
-                "duration_ms": { "type": "integer" }
-            },
-            "required": ["segments", "text", "duration_ms"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -240,19 +203,6 @@ fn tool_ax_capture_status() -> Tool {
             \n\
             Example: `{}`",
         input_schema: json!({ "type": "object", "additionalProperties": false }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "running":               { "type": "boolean" },
-                "session_id":            { "type": "string" },
-                "duration_ms":           { "type": "integer" },
-                "audio_buffer_seconds":  { "type": "number" },
-                "transcript_segments":   { "type": "integer" },
-                "frames_captured":       { "type": "integer" },
-                "frames_skipped":        { "type": "integer" }
-            },
-            "required": ["running"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -580,22 +530,6 @@ mod tests {
     fn parse_capture_config_screen_diff_threshold_zero_stored() {
         let cfg = parse_capture_config(&json!({ "screen_diff_threshold": 0.0 }));
         assert_eq!(cfg.screen_diff_threshold, 0.0);
-    }
-
-    #[test]
-    fn ax_capture_status_output_schema_includes_diff_stat_fields() {
-        // GIVEN: tool declaration
-        let tool = tool_ax_capture_status();
-        let props = &tool.output_schema["properties"];
-        // THEN: diff stat fields are present
-        assert!(
-            props.get("frames_captured").is_some(),
-            "frames_captured missing from output schema"
-        );
-        assert!(
-            props.get("frames_skipped").is_some(),
-            "frames_skipped missing from output schema"
-        );
     }
 
     #[test]

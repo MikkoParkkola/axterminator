@@ -34,7 +34,6 @@ pub(crate) fn term_tools() -> Vec<Tool> {
             title: "Start an interactive terminal session",
             description: "Start a long-lived interactive command with PTY. Returns a session_id for use with ax_term_send, ax_term_read, ax_term_close.\n\nExample: ax_term_start command=\"python3\" → session_id=\"abc123\"",
             input_schema: json!({"type":"object","properties":{"command":{"type":"string","description":"Shell command to run interactively"},"cwd":{"type":"string","description":"Working directory"}},"required":["command"]}),
-            output_schema: json!({"type":"object","properties":{"session_id":{"type":"string"},"command":{"type":"string"},"pid":{"type":"integer"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -42,7 +41,6 @@ pub(crate) fn term_tools() -> Vec<Tool> {
             title: "Send input to a terminal session",
             description: "Send a line of input to a running terminal session. The input is sent as if typed, followed by a newline. Returns any output received so far.",
             input_schema: json!({"type":"object","properties":{"session_id":{"type":"string"},"input":{"type":"string","description":"Input to send (newline appended automatically)"}},"required":["session_id","input"]}),
-            output_schema: json!({"type":"object","properties":{"output":{"type":"string"},"session_id":{"type":"string"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -50,7 +48,6 @@ pub(crate) fn term_tools() -> Vec<Tool> {
             title: "Read output from a terminal session",
             description: "Read any pending output from a terminal session without sending input. Returns empty string if no output available.",
             input_schema: json!({"type":"object","properties":{"session_id":{"type":"string"},"timeout_ms":{"type":"integer","description":"Max wait time in ms (default 1000)"}},"required":["session_id"]}),
-            output_schema: json!({"type":"object","properties":{"output":{"type":"string"},"session_id":{"type":"string"}}}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -58,7 +55,6 @@ pub(crate) fn term_tools() -> Vec<Tool> {
             title: "Close a terminal session",
             description: "Close a terminal session, killing the underlying process. Returns the final output.",
             input_schema: json!({"type":"object","properties":{"session_id":{"type":"string"},"signal":{"type":"string","description":"Signal: SIGTERM (default), SIGKILL, or SIGHUP"}},"required":["session_id"]}),
-            output_schema: json!({"type":"object","properties":{"session_id":{"type":"string"},"exit_code":{"type":["integer","null"]},"final_output":{"type":"string"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -66,7 +62,6 @@ pub(crate) fn term_tools() -> Vec<Tool> {
             title: "List active terminal sessions",
             description: "List all currently active terminal sessions with their command and PID.",
             input_schema: json!({"type":"object","properties":{},"additionalProperties":false}),
-            output_schema: json!({"type":"object","properties":{"sessions":{"type":"array"}}}),
             annotations: annotations::READ_ONLY,
         },
     ]

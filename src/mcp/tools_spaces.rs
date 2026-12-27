@@ -55,25 +55,6 @@ fn tool_ax_list_spaces() -> Tool {
             Requires the `spaces` feature. Uses CGSSpace private SPI — not available in \
             App Store builds.",
         input_schema: json!({ "type": "object", "additionalProperties": false }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "space_count": { "type": "integer" },
-                "spaces": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "id":               { "type": "integer" },
-                            "type":             { "type": "string" },
-                            "is_active":        { "type": "boolean" },
-                            "is_agent_created": { "type": "boolean" }
-                        }
-                    }
-                }
-            },
-            "required": ["space_count", "spaces"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -90,15 +71,6 @@ fn tool_ax_create_space() -> Tool {
             \n\
             Requires the `spaces` feature. Uses CGSSpace private SPI.",
         input_schema: json!({ "type": "object", "additionalProperties": false }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "created":   { "type": "boolean" },
-                "space_id":  { "type": "integer" },
-                "error":     { "type": "string" }
-            },
-            "required": ["created"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -124,16 +96,6 @@ fn tool_ax_move_to_space() -> Tool {
             "required": ["app", "space_id"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "moved":         { "type": "boolean" },
-                "windows_moved": { "type": "integer" },
-                "space_id":      { "type": "integer" },
-                "error":         { "type": "string" }
-            },
-            "required": ["moved"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -157,15 +119,6 @@ fn tool_ax_switch_space() -> Tool {
             "required": ["space_id"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "switched": { "type": "boolean" },
-                "space_id": { "type": "integer" },
-                "error":    { "type": "string" }
-            },
-            "required": ["switched"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -188,16 +141,6 @@ fn tool_ax_destroy_space() -> Tool {
             },
             "required": ["space_id"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "destroyed": { "type": "boolean" },
-                "space_id":  { "type": "integer" },
-                "error":     { "type": "string" },
-                "error_code": { "type": "string" }
-            },
-            "required": ["destroyed"]
         }),
         annotations: annotations::ACTION,
     }

@@ -431,24 +431,6 @@ mod tests {
     }
 
     #[test]
-    fn get_tree_compact_output_schema_includes_metadata_fields() {
-        // GIVEN: the tool declaration
-        let tools = super::extended_tools();
-        let tree_tool = tools.iter().find(|t| t.name == "ax_get_tree").unwrap();
-        // WHEN: inspecting the output schema
-        let out_props = &tree_tool.output_schema["properties"];
-        // THEN: element_count and total_scanned are declared
-        assert!(
-            out_props["element_count"].is_object(),
-            "output schema must include element_count"
-        );
-        assert!(
-            out_props["total_scanned"].is_object(),
-            "output schema must include total_scanned"
-        );
-    }
-
-    #[test]
     fn call_tool_extended_drag_missing_from_query_returns_error() {
         let registry = Arc::new(AppRegistry::default());
         let mut out = Vec::<u8>::new();

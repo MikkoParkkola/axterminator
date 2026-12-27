@@ -66,15 +66,6 @@ pub(crate) fn tool_ax_scroll() -> Tool {
             "required": ["app", "direction"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "scrolled": { "type": "boolean" },
-                "direction": { "type": "string" },
-                "amount": { "type": "integer" }
-            },
-            "required": ["scrolled", "direction", "amount"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -111,14 +102,6 @@ pub(crate) fn tool_ax_key_press() -> Tool {
             "required": ["app", "keys"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "pressed": { "type": "boolean" },
-                "keys":    { "type": "string" }
-            },
-            "required": ["pressed", "keys"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -140,32 +123,6 @@ pub(crate) fn tool_ax_get_attributes() -> Tool {
             },
             "required": ["app", "query"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "found": { "type": "boolean" },
-                "attributes": {
-                    "type": "object",
-                    "description": "Map of attribute name to value",
-                    "properties": {
-                        "role":        { "type": "string" },
-                        "title":       { "type": "string" },
-                        "value":       { "type": "string" },
-                        "description": { "type": "string" },
-                        "label":       { "type": "string" },
-                        "identifier":  { "type": "string" },
-                        "enabled":     { "type": "boolean" },
-                        "focused":     { "type": "boolean" },
-                        "bounds": {
-                            "type": "array",
-                            "items": { "type": "number" },
-                            "description": "[x, y, width, height]"
-                        }
-                    }
-                }
-            },
-            "required": ["found"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -236,29 +193,6 @@ pub(crate) fn tool_ax_get_tree() -> Tool {
             "required": ["app"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "found": { "type": "boolean" },
-                "tree": {
-                    "type": "object",
-                    "description": "Nested element tree (default format)"
-                },
-                "llm_summary": {
-                    "type": "string",
-                    "description": "Token-optimised plain-text summary (llm format)"
-                },
-                "element_count": {
-                    "type": "integer",
-                    "description": "Number of interactive elements returned (compact mode only)"
-                },
-                "total_scanned": {
-                    "type": "integer",
-                    "description": "Total elements visited during traversal (compact mode only)"
-                }
-            },
-            "required": ["found"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -272,24 +206,6 @@ pub(crate) fn tool_ax_list_apps() -> Tool {
         input_schema: json!({
             "type": "object",
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "apps": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "name":      { "type": "string" },
-                            "pid":       { "type": "integer" },
-                            "bundle_id": { "type": "string" }
-                        },
-                        "required": ["name", "pid"]
-                    }
-                }
-            },
-            "required": ["apps"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -312,15 +228,6 @@ pub(crate) fn tool_ax_drag() -> Tool {
             },
             "required": ["app", "from_query", "to_query"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "dragged":    { "type": "boolean" },
-                "from_query": { "type": "string" },
-                "to_query":   { "type": "string" }
-            },
-            "required": ["dragged", "from_query", "to_query"]
         }),
         annotations: annotations::ACTION,
     }
@@ -353,16 +260,6 @@ pub(crate) fn tool_ax_assert() -> Tool {
             },
             "required": ["app", "query", "property", "expected"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "passed":   { "type": "boolean" },
-                "actual":   { "type": "string" },
-                "expected": { "type": "string" },
-                "property": { "type": "string" }
-            },
-            "required": ["passed", "actual", "expected", "property"]
         }),
         annotations: annotations::READ_ONLY,
     }

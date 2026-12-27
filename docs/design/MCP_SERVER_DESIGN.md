@@ -10,6 +10,9 @@
 > automatic fallback from `ax_find`, and coordinates or annotated screenshots in the
 > result. The server runs no vision model. `ax_find_visual` is a separate call that
 > hands the work to the client's own model. See [Visual search](../guide/vlm.md).
+>
+> **Results are JSON in a text block.** No tool lists an `outputSchema`, because no
+> result carries `structuredContent`. The `outputSchema` blocks below are history.
 
 ---
 
@@ -643,7 +646,7 @@ version if supported, otherwise the latest version we support.
 | Sampling | YES | Screenshot interpretation, action planning |
 | Sampling with tools | YES | Multi-turn autonomous workflows |
 | Completions | YES | App names, element queries, prompt arguments |
-| Structured output | YES | outputSchema on all tools with structured returns |
+| Structured output | NO | Results are JSON in a text block |
 | Authorization (HTTP) | YES | OAuth 2.1 for remote HTTP transport |
 
 ---
@@ -653,8 +656,8 @@ version if supported, otherwise the latest version we support.
 ### 4.1 Tool Design Philosophy
 
 Every tool carries `annotations` with semantic hints that help the client make better
-decisions about confirmation prompts, retry behavior, and caching. Every tool with
-structured output declares `outputSchema`. Tools that may take >2 seconds support
+decisions about confirmation prompts, retry behavior, and caching. Results are
+JSON in a text block. Tools that may take >2 seconds support
 task-augmented execution via `execution.taskSupport: "optional"`.
 
 Tool names follow the `ax_` namespace convention for discoverability. Tools are grouped
@@ -3126,7 +3129,7 @@ annotations additionally follow the semantic hint fields documented in the
 |----------------|:----:|:-----:|-------|
 | **Tools** | YES | 1 | 26 tools with annotations |
 | Tool annotations | YES | 1 | All 5 hint types on every tool |
-| Tool outputSchema | YES | 1 | Structured returns on 15+ tools |
+| Tool outputSchema | NO | - | Results are JSON in a text block |
 | Tool execution (tasks) | YES | 4 | 7 tools support task augmentation |
 | **Resources** | YES | 2 | 3 static + 4 templates |
 | Resource subscriptions | YES | 2 | AX observer backed, 5 subscribable |
