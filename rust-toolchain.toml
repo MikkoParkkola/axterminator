@@ -1,11 +1,8 @@
-# Pin rationale: keep axterminator reproducible on the portfolio Rust baseline
-# used by sibling production repos and tracked in MIK-3181 / GitHub #55.
-# Renewal cadence: review quarterly or whenever the portfolio Rust baseline
-# moves after a successful cross-repo build/test/clippy pass.
-# Bump history:
-# - 2026-05-12: pinned to Rust 1.95.0 as the initial axterminator baseline.
+# One exact version, so every build and lint run uses the same compiler.
+# Raise it when a new stable is out and CI passes with it. `rust-version` in
+# Cargo.toml is separate: the oldest compiler that source installs may use.
 
 [toolchain]
-channel = "1.95.0"
+channel = "1.101.0"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
