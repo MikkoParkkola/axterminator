@@ -870,8 +870,9 @@ mod tests {
     fn image_result_serialises_as_text_then_image() {
         use base64::Engine as _;
         let bytes = [0x89, b'P', b'N', b'G', 0, 1, 2, 255];
-        let v = serde_json::to_value(ToolCallResult::with_image("{}", ContentItem::png(&bytes)))
-            .unwrap();
+        let result = ToolCallResult::with_image("{}", ContentItem::png(&bytes));
+        assert_eq!(result.text(), "{}");
+        let v = serde_json::to_value(result).unwrap();
         assert_eq!(v["isError"], false);
         assert_eq!(v["content"].as_array().unwrap().len(), 2);
         assert_eq!(v["content"][0], json!({ "type": "text", "text": "{}" }));

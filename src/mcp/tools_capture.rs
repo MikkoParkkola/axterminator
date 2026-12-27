@@ -717,7 +717,7 @@ mod tests {
         let r1 = handle_ax_start_capture(&json!({
             "audio": false, "transcribe": false, "screen": false
         }));
-        let id1 = serde_json::from_str::<Value>(&r1.content[0].text).unwrap()["session_id"]
+        let id1 = serde_json::from_str::<Value>(r1.text()).unwrap()["session_id"]
             .as_str()
             .unwrap()
             .to_string();
@@ -726,7 +726,7 @@ mod tests {
         let r2 = handle_ax_start_capture(&json!({
             "audio": false, "transcribe": false, "screen": false
         }));
-        let id2 = serde_json::from_str::<Value>(&r2.content[0].text).unwrap()["session_id"]
+        let id2 = serde_json::from_str::<Value>(r2.text()).unwrap()["session_id"]
             .as_str()
             .unwrap()
             .to_string();

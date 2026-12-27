@@ -76,8 +76,10 @@ the arrow keys, `f1`-`f20`, `a`-`z`, `0`-`9`, and combinations such as
 ## Screenshots
 
 `ax_screenshot` returns the picture as a PNG image, so a model that can look at
-images sees it. Omit `query` for the whole
-app, or pass one to crop to a single element:
+images sees it. The result holds two blocks: JSON with `captured` and
+`size_bytes`, then the image. A script takes the block whose `type` is `image`
+and decodes its `data` from base64. Omit `query` for the whole app, or pass one
+to crop to a single element:
 
 ```json
 { "name": "ax_screenshot", "arguments": { "app": "Safari" } }
