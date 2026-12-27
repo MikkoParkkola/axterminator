@@ -102,7 +102,7 @@ static WHATS_NEW: &[WhatsNew] = &[
     WhatsNew {
         version: SemVer(0, 11, 2),
         items: &[
-            "Security: updated libraries clear seven published advisories, among them a crash on deeply nested JSON",
+            "Security: updated libraries clear published advisories, among them a crash on deeply nested JSON",
         ],
     },
     WhatsNew {
