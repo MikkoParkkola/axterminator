@@ -55,16 +55,14 @@ impl Server {
 
         match serde_json::from_value::<InitializeParams>(params_val.clone()) {
             Ok(p) => {
-                let supports_sampling = p.capabilities.supports_sampling();
                 info!(
                     client = %p.client_info.name,
                     version = %p.client_info.version,
                     protocol = %p.protocol_version,
-                    sampling = supports_sampling,
+                    sampling = p.capabilities.supports_sampling(),
                     "client connected"
                 );
                 self.phase = Phase::Initializing;
-                self.client_supports_sampling = supports_sampling;
                 let result = build_initialize_result();
                 JsonRpcResponse::ok(id, serde_json::to_value(result).unwrap())
             }
@@ -580,22 +578,6 @@ impl Server {
                 self.security.audit_tool_call(name, args, outcome);
                 return r;
             }
-        }
-
-        // §14 Sampling — ax_find_visual gets a sampling context so it can
-        // include screenshot data and sampling availability in its response,
-        // enabling clients to perform VLM inference on the caller's behalf.
-        if name == "ax_find_visual" {
-            let sampling_ctx =
-                crate::mcp::sampling::SamplingContext::from(self.client_supports_sampling);
-            let result = crate::mcp::tools_handlers::handle_find_visual_with_sampling(
-                args,
-                &self.registry,
-                sampling_ctx,
-            );
-            let outcome = if result.is_error { "error" } else { "ok" };
-            self.security.audit_tool_call(name, args, outcome);
-            return result;
         }
 
         let result = if let Some(r) =

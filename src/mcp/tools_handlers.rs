@@ -379,40 +379,11 @@ pub(crate) fn handle_click_at(args: &Value) -> ToolCallResult {
     }
 }
 
+/// `ax_find_visual` handler.
+///
+/// Answers with a picture of the window and the window's place on screen. The
+/// calling agent finds the element in the picture; this server runs no model.
 pub(crate) fn handle_find_visual(args: &Value, registry: &Arc<AppRegistry>) -> ToolCallResult {
-    handle_find_visual_with_sampling(
-        args,
-        registry,
-        crate::mcp::sampling::SamplingContext::unavailable(),
-    )
-}
-
-/// `ax_find_visual` handler with explicit sampling capability context.
-///
-/// When the connected client advertises `sampling` support, the response
-/// includes a base64-encoded PNG screenshot and a `sampling_available: true`
-/// flag. This lets the client perform the VLM inference itself by:
-///
-/// 1. Receiving the screenshot in the tool result.
-/// 2. Sending a `sampling/createMessage` to its own LLM with the image.
-/// 3. Parsing the LLM's coordinate response.
-/// 4. Calling `ax_click_at` with the identified coordinates.
-///
-/// When the client does not support sampling, the response is a clear error
-/// message guiding the caller toward the manual screenshot + external VLM path.
-///
-/// # Synchronous stdio constraint
-///
-/// True mid-call sampling (write request, read response, continue) requires
-/// the handler to hold references to stdin/stdout, which the synchronous
-/// dispatch loop does not thread through to tool handlers. The pragmatic
-/// resolution is to surface the screenshot and capability flag in the tool
-/// result so the client drives the sampling loop itself.
-pub(crate) fn handle_find_visual_with_sampling(
-    args: &Value,
-    registry: &Arc<AppRegistry>,
-    sampling_ctx: crate::mcp::sampling::SamplingContext,
-) -> ToolCallResult {
     let Some(app_name) = args["app"].as_str().map(str::to_string) else {
         return ToolCallResult::error("Missing required field: app");
     };
@@ -430,24 +401,17 @@ pub(crate) fn handle_find_visual_with_sampling(
 
     registry
         .with_app(&app_name, |app| {
-            build_find_visual_response(
-                app,
-                &description,
-                &description_decision,
-                priority_mode,
-                sampling_ctx,
-            )
+            build_find_visual_response(app, &description, &description_decision, priority_mode)
         })
         .unwrap_or_else(ToolCallResult::error)
 }
 
-/// Build the `ax_find_visual` response body based on sampling availability.
+/// Build the `ax_find_visual` response: an accessibility match in explicit mode, else a picture.
 fn build_find_visual_response(
     app: &crate::app::AXApp,
     original_description: &str,
     description_decision: &SourceDecision,
     priority_mode: SourcePriorityMode,
-    sampling_ctx: crate::mcp::sampling::SamplingContext,
 ) -> ToolCallResult {
     if priority_mode.is_explicit()
         && let Some(top) =
@@ -482,54 +446,49 @@ fn build_find_visual_response(
         );
     }
 
-    if !sampling_ctx.is_available() {
-        return ToolCallResult::error(format!(
-            "Visual element detection for '{}' requires a client that supports \
-             MCP sampling (sampling/createMessage). The connected client does not advertise \
-             this capability. Alternative: call ax_screenshot to capture the app, then use \
-             an external VLM with the screenshot to locate the element.",
-            description_decision.value
-        ));
+    match app.screenshot_with_frame() {
+        Ok((png, frame)) => visual_result(
+            &png,
+            frame,
+            original_description,
+            description_decision,
+            priority_mode,
+        ),
+        Err(e) => ToolCallResult::error(format!("ax_find_visual: screenshot failed: {e}")),
     }
+}
 
-    // Client supports sampling — take a screenshot and include it so the
-    // client can send it to its LLM via sampling/createMessage.
-    match app.screenshot_native() {
-        Ok(png_bytes) => {
-            use base64::Engine as _;
-            let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
-            let (messages, system_prompt) = crate::mcp::sampling::locate_element_messages(
-                &description_decision.value,
-                &png_bytes,
-            );
-
-            ToolCallResult::ok(
-                serde_json::json!({
-                    "sampling_available": true,
-                    "description": description_decision.value,
-                    "original_tool_description": original_description,
-                    "screenshot_b64": b64,
-                    "screenshot_mime": "image/png",
-                    "sampling_request": {
-                        "method": "sampling/createMessage",
-                        "params": {
-                            "messages": messages,
-                            "maxTokens": 512,
-                            "systemPrompt": system_prompt
-                        }
-                    },
-                    "source_priority": source_priority_json(priority_mode, description_decision, None),
-                    "hint": "Send sampling_request to the LLM via sampling/createMessage, \
-                             then parse the JSON response for {found, x, y} coordinates."
-                })
-                .to_string(),
-            )
-        }
-        Err(e) => ToolCallResult::error(format!(
-            "ax_find_visual: screenshot failed for visual sampling: {e}. \
-             Use ax_screenshot separately and call an external VLM."
-        )),
-    }
+/// Positions are fractions of the picture: clients shrink pictures before the
+/// model sees them, and a fraction survives that and any display scale.
+fn visual_result(
+    png: &[u8],
+    frame: core_graphics::geometry::CGRect,
+    original_description: &str,
+    description_decision: &SourceDecision,
+    priority_mode: SourcePriorityMode,
+) -> ToolCallResult {
+    ToolCallResult::with_image(
+        json!({
+            "description": description_decision.value,
+            "original_tool_description": original_description,
+            "window": {
+                "x": frame.origin.x,
+                "y": frame.origin.y,
+                "width": frame.size.width,
+                "height": frame.size.height,
+            },
+            "source_priority": source_priority_json(priority_mode, description_decision, None),
+            "hint": "Find the described element in the picture. Estimate its centre as fractions \
+                     (0 to 1) of the picture's width (across) and height (down), then call \
+                     ax_click_at with x = window.x + across * window.width and \
+                     y = window.y + down * window.height, rounded to whole numbers. The picture \
+                     shows the window even where other windows cover it, but ax_click_at clicks \
+                     whatever is in front there: make sure the window is in front first. If you \
+                     see no picture, or the element is not in it, say so and do not click."
+        })
+        .to_string(),
+        ContentItem::png(png),
+    )
 }
 
 fn find_ax_candidate_for_visual_description(
@@ -748,6 +707,39 @@ mod tests {
             v["content"][1],
             json!({ "type": "image", "data": "AQID", "mimeType": "image/png" })
         );
+    }
+
+    #[test]
+    fn visual_result_is_a_picture_and_the_place_of_its_window() {
+        let decision = select_legacy_description("Save", InvocationActor::Agent);
+        let frame = core_graphics::geometry::CGRect::new(
+            &core_graphics::geometry::CGPoint::new(-1200.0, 80.0),
+            &core_graphics::geometry::CGSize::new(920.0, 492.0),
+        );
+        let result = visual_result(
+            &[1, 2, 3],
+            frame,
+            "Save",
+            &decision,
+            SourcePriorityMode::Legacy,
+        );
+        let v = serde_json::to_value(result).unwrap();
+
+        assert_eq!(v["content"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            v["content"][1],
+            json!({ "type": "image", "data": "AQID", "mimeType": "image/png" })
+        );
+        let text = v["content"][0]["text"].as_str().unwrap();
+        assert!(!text.contains("AQID"));
+        let text: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(
+            text["window"],
+            json!({ "x": -1200.0, "y": 80.0, "width": 920.0, "height": 492.0 })
+        );
+        assert_eq!(text["description"], "Save");
+        let hint = text["hint"].as_str().unwrap();
+        assert!(hint.contains("ax_click_at") && hint.contains("window.x"));
     }
 
     #[test]

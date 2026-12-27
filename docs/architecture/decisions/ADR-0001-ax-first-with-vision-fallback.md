@@ -62,8 +62,8 @@ AXTerminator remains the semantic execution and verification layer.
 
 1. Routing is two separate tools, chosen by the calling agent. `ax_find` does AX
    semantic lookup and never calls vision. When it finds nothing, the agent may
-   call `ax_find_visual`, which returns a screenshot plus an MCP sampling request
-   for the client's own model, or an error when the client has no sampling. With
+   call `ax_find_visual`, which returns a picture of the window and its position
+   on screen, for the calling agent's own model. With
    `AXTERMINATOR_PRIORITY_MODE=explicit` it returns an AX match first, if there is one.
 2. A model may emit an intent, target descriptor, candidate element, or action
    proposal. AXTerminator must prefer converting that proposal into semantic

@@ -49,7 +49,7 @@ you point an agent at this server.
 `ax_find_visual` accepts optional `caller` (`agent` or `human`) and `user_prompt`
 fields. When `AXTERMINATOR_PRIORITY_MODE=explicit`, agent-mediated calls treat
 `user_prompt` as higher priority than the agent-generated `description`, and the
-handler checks the AX tree before returning a screenshot sampling request. AX API
+handler checks the AX tree before returning a picture of the window. AX API
 facts then win over screen vision for the same target. Unset or `legacy` mode
 preserves historical visual lookup behavior.
 

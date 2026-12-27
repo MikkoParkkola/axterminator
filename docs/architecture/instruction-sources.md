@@ -40,8 +40,8 @@ no separate agent layer to override.
    `user_prompt`, and optional `caller`.
 2. Try the live AX tree with the effective description.
 3. If AX returns a confident match, return that match and skip screen vision.
-4. If AX cannot resolve and the client supports MCP sampling, return the
-   screenshot plus sampling request for VLM location.
+4. If AX cannot resolve, return a picture of the window and its position, so
+   the calling agent locates the element.
 
 The behavior is controlled by `AXTERMINATOR_PRIORITY_MODE`:
 

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `ax_find_visual` works in every agent that can look at pictures. It returns a picture of the window, the window's position on screen and how to turn a place in the picture into a click. Before, agents without the MCP sampling feature got an error, and the others got the picture as text, twice, with a request whose positions were wrong on Retina displays. `screenshot_b64`, `screenshot_mime`, `sampling_available` and `sampling_request` are gone from the result.
 - `ax_screenshot`, `ax_camera_capture` and `ax_gesture_detect` return the picture as an image, so a model can see it. Before, it arrived as text: one Finder window was 577,709 characters. Scripts that read `base64_png`, `image_base64` or `frame_base64` from the JSON must read the `data` of the image block instead. The command line is unchanged. In the Rust library, `mcp::protocol::ContentItem` is now an enum with a text and an image form; `ToolCallResult::text()` reads the text.
 
 ## [0.11.2] - 2026-12-27
