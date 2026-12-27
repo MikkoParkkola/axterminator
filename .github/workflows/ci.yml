@@ -135,3 +135,9 @@ jobs:
       # All-features coverage is handled by the check/test/clippy jobs; keeping
       # this as `cargo check` avoids release/LTO link cost on every PR.
       - run: cargo check --benches
+      # Source installs may use the oldest compiler that Cargo.toml promises.
+      - name: Check with the oldest supported compiler
+        run: |
+          oldest="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          rustup toolchain install "$oldest" --profile minimal
+          cargo "+$oldest" check --locked
