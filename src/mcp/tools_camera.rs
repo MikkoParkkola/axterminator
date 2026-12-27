@@ -60,15 +60,6 @@ fn tool_ax_camera_capture() -> Tool {
             },
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "width":        { "type": "integer" },
-                "height":       { "type": "integer" },
-                "image_base64": { "type": "string"  }
-            },
-            "required": ["width", "height", "image_base64"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -94,24 +85,6 @@ fn tool_ax_gesture_detect() -> Tool {
                 }
             },
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "gestures": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "type":       { "type": "string" },
-                            "confidence": { "type": "number" },
-                            "hand":       { "type": "string" }
-                        },
-                        "required": ["type", "confidence", "hand"]
-                    }
-                }
-            },
-            "required": ["gestures"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -149,17 +122,6 @@ fn tool_ax_gesture_listen() -> Tool {
                 }
             },
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "detected":        { "type": "boolean" },
-                "gesture":         { "type": "string"  },
-                "confidence":      { "type": "number"  },
-                "hand":            { "type": "string"  },
-                "elapsed_seconds": { "type": "number"  }
-            },
-            "required": ["detected", "elapsed_seconds"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -365,11 +327,6 @@ mod tests {
             assert!(
                 tool.input_schema.is_object(),
                 "tool {} must have object input_schema",
-                tool.name
-            );
-            assert!(
-                tool.output_schema.is_object(),
-                "tool {} must have object output_schema",
                 tool.name
             );
         }

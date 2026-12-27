@@ -5,6 +5,17 @@
 **Runtime**: Pure Rust (unified `axterminator` binary) | **Python API**: Historical design, not shipped in the current crate
 **Author**: Mikko Parkkola
 
+> **Visual search was built differently from this design.** Every part below about a
+> server-side vision model is history: its API key, its backends, its rate limit, an
+> automatic fallback from `ax_find`, and coordinates or annotated screenshots in the
+> result. The server runs no vision model. `ax_find_visual` is a separate call that
+> hands the work to the client's own model. See [Visual search](../guide/vlm.md).
+>
+> **Every completed tool call returns one text block.** A success holds JSON; a failure holds a plain
+> message and sets `isError`. The server sends no `structuredContent` and no
+> `ImageContent`, so no tool lists an `outputSchema`. The parts below that show any of
+> these, the wire examples included, are the original design.
+
 ---
 
 ## 1. Vision
@@ -24,9 +35,8 @@ macOS.
 
 1. **Background-first**: Every operation defaults to background mode. The user's
    active window is never disturbed unless explicitly requested.
-2. **Accessibility + Vision**: Accessibility API is the primary channel. VLM visual
-   detection is the automatic fallback when accessibility fails (canvas, WebGL,
-   shadow DOM).
+2. **Accessibility + Vision**: Accessibility API is the primary channel. When it
+   fails (canvas, WebGL, shadow DOM), the agent can call `ax_find_visual`.
 3. **Sub-millisecond core**: The Rust core operates at ~379us per element access.
    The MCP protocol layer adds transport overhead but never blocks the core path.
 4. **Progressive disclosure**: Simple tools for common tasks, resources for rich
@@ -511,8 +521,7 @@ After installation, configure your MCP client to use the binary directly:
       "command": "axterminator",
       "args": ["mcp", "serve", "--stdio"],
       "env": {
-        "AXTERMINATOR_LOG_LEVEL": "info",
-        "ANTHROPIC_API_KEY": "sk-ant-..."
+        "AXTERMINATOR_LOG_LEVEL": "info"
       }
     }
   }
@@ -639,7 +648,7 @@ version if supported, otherwise the latest version we support.
 | Sampling | YES | Screenshot interpretation, action planning |
 | Sampling with tools | YES | Multi-turn autonomous workflows |
 | Completions | YES | App names, element queries, prompt arguments |
-| Structured output | YES | outputSchema on all tools with structured returns |
+| Structured output | NO | Every result is one text block |
 | Authorization (HTTP) | YES | OAuth 2.1 for remote HTTP transport |
 
 ---
@@ -649,8 +658,8 @@ version if supported, otherwise the latest version we support.
 ### 4.1 Tool Design Philosophy
 
 Every tool carries `annotations` with semantic hints that help the client make better
-decisions about confirmation prompts, retry behavior, and caching. Every tool with
-structured output declares `outputSchema`. Tools that may take >2 seconds support
+decisions about confirmation prompts, retry behavior, and caching. Every result
+is one text block. Tools that may take >2 seconds support
 task-augmented execution via `execution.taskSupport: "optional"`.
 
 Tool names follow the `ax_` namespace convention for discoverability. Tools are grouped
@@ -809,7 +818,7 @@ persistent references across calls without re-searching.
 
 #### ax_find_visual
 
-Find element using AI vision when accessibility fails.
+Find element using AI vision when accessibility fails. Not built as shown here: see the note at the top.
 
 ```json
 {
@@ -1058,8 +1067,7 @@ Send keyboard shortcuts and special keys.
 
 #### ax_screenshot
 
-Capture a screenshot of an application or the full screen. Returns native MCP
-`ImageContent` so the agent can directly perceive the screenshot.
+Capture a screenshot of an application or one element.
 
 ```json
 {
@@ -1068,21 +1076,17 @@ Capture a screenshot of an application or the full screen. Returns native MCP
   "inputSchema": {
     "type": "object",
     "properties": {
-      "app": { "type": "string", "description": "App name (omit for full screen)" },
-      "window_index": { "type": "integer", "description": "Specific window (default: frontmost)", "default": 0 },
-      "region": {
-        "type": "object",
-        "properties": { "x": {"type":"integer"}, "y": {"type":"integer"}, "w": {"type":"integer"}, "h": {"type":"integer"} },
-        "description": "Optional sub-region to capture"
-      }
-    }
+      "app": { "type": "string" },
+      "query": { "type": "string", "description": "Optional element to crop to. Captures whole app if omitted." }
+    },
+    "required": ["app"],
+    "additionalProperties": false
   },
   "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
 }
 ```
 
-Returns `ImageContent(type="image", data=<base64 PNG>, mimeType="image/png")`.
-The MCP protocol has native image support -- we never return base64 inside a text block.
+Returns JSON with `captured`, `base64_png` and `size_bytes`.
 
 #### ax_get_value
 
@@ -1359,7 +1363,7 @@ Compare a screenshot against a baseline for visual regression testing.
 }
 ```
 
-Returns both the structured result and an `ImageContent` showing the highlighted diff.
+Returns JSON with `diff_percent`, `bytes_changed`, `total_bytes`, `threshold` and `passed`.
 
 #### ax_a11y_audit
 
@@ -3014,8 +3018,6 @@ progress. `server.py` deprecated but still functional.
 | `AXTERMINATOR_VLM_RATE_LIMIT` | `10` | Max VLM calls per minute |
 | `AXTERMINATOR_SCRIPT_RATE_LIMIT` | `5` | Max AppleScript calls per minute |
 | `AXTERMINATOR_AUDIT_LOG` | `~/.local/share/axterminator/audit.jsonl` | Audit log path |
-| `ANTHROPIC_API_KEY` | (none) | Anthropic VLM API key |
-| `OPENAI_API_KEY` | (none) | OpenAI VLM API key |
 
 ### 21.2 Configuration File
 
@@ -3061,8 +3063,7 @@ For Claude Desktop / Claude Code:
       "command": "axterminator",
       "args": ["mcp", "serve"],
       "env": {
-        "AXTERMINATOR_LOG_LEVEL": "info",
-        "ANTHROPIC_API_KEY": "sk-ant-..."
+        "AXTERMINATOR_LOG_LEVEL": "info"
       }
     }
   }
@@ -3125,7 +3126,7 @@ annotations additionally follow the semantic hint fields documented in the
 |----------------|:----:|:-----:|-------|
 | **Tools** | YES | 1 | 26 tools with annotations |
 | Tool annotations | YES | 1 | All 5 hint types on every tool |
-| Tool outputSchema | YES | 1 | Structured returns on 15+ tools |
+| Tool outputSchema | NO | - | Every result is one text block |
 | Tool execution (tasks) | YES | 4 | 7 tools support task augmentation |
 | **Resources** | YES | 2 | 3 static + 4 templates |
 | Resource subscriptions | YES | 2 | AX observer backed, 5 subscribable |

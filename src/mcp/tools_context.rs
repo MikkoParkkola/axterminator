@@ -40,34 +40,6 @@ fn tool_ax_system_context() -> Tool {
             \n\
             Example: `{}`",
         input_schema: json!({ "type": "object", "additionalProperties": false }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "battery_level":       { "type": ["number", "null"] },
-                "battery_charging":    { "type": ["boolean", "null"] },
-                "power_source":        { "type": ["string", "null"] },
-                "dark_mode":           { "type": "boolean" },
-                "screen_width":        { "type": "number" },
-                "screen_height":       { "type": "number" },
-                "screen_scale":        { "type": "number" },
-                "system_volume":       { "type": ["number", "null"] },
-                "output_muted":        { "type": ["boolean", "null"] },
-                "locale":              { "type": "string" },
-                "language":            { "type": "string" },
-                "timezone":            { "type": "string" },
-                "timezone_offset_secs":{ "type": "integer" },
-                "macos_version":       { "type": "string" },
-                "hostname":            { "type": "string" },
-                "username":            { "type": "string" },
-                "uptime_secs":         { "type": "number" },
-                "physical_memory_gb":  { "type": "number" },
-                "wifi_enabled":        { "type": ["boolean", "null"] },
-                "wifi_ssid":           { "type": ["string", "null"] },
-                "active_interfaces":   { "type": "array" },
-                "keyboard_layout":     { "type": ["string", "null"] },
-                "frontmost_app":       { "type": ["string", "null"] }
-            }
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -98,16 +70,6 @@ fn tool_ax_clipboard() -> Tool {
                 }
             },
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "text":         { "type": ["string", "null"] },
-                "types":        { "type": "array", "items": { "type": "string" } },
-                "item_count":   { "type": "integer" },
-                "change_count": { "type": "integer" },
-                "written":      { "type": "boolean" }
-            }
         }),
         annotations: annotations::READ_ONLY, // Read is read-only; write is action.
     }
@@ -140,17 +102,6 @@ fn tool_ax_location() -> Tool {
                 }
             },
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "latitude":    { "type": "number" },
-                "longitude":   { "type": "number" },
-                "accuracy_m":  { "type": "number" },
-                "altitude":    { "type": ["number", "null"] },
-                "timestamp":   { "type": "string" }
-            },
-            "required": ["latitude", "longitude", "accuracy_m", "timestamp"]
         }),
         annotations: annotations::READ_ONLY,
     }

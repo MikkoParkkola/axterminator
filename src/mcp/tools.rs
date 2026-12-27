@@ -134,14 +134,6 @@ fn tool_ax_is_accessible() -> Tool {
             If this process is not trusted, macOS is asked to show the Accessibility prompt \
             and the Privacy & Security pane is opened. The switch stays a manual action.",
         input_schema: json!({ "type": "object", "additionalProperties": false }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "enabled": { "type": "boolean" },
-                "suggestion": { "type": "string" }
-            },
-            "required": ["enabled"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -168,15 +160,6 @@ fn tool_ax_connect() -> Tool {
             "required": ["app"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "connected": { "type": "boolean" },
-                "alias": { "type": "string" },
-                "pid": { "type": "integer" }
-            },
-            "required": ["connected", "alias"]
-        }),
         annotations: annotations::CONNECT,
     }
 }
@@ -201,22 +184,6 @@ fn tool_ax_find() -> Tool {
             },
             "required": ["app", "query"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "found":    { "type": "boolean" },
-                "role":     { "type": "string" },
-                "title":    { "type": "string" },
-                "value":    { "type": "string" },
-                "enabled":  { "type": "boolean" },
-                "bounds":   {
-                    "type": "array",
-                    "items": { "type": "number" },
-                    "description": "[x, y, width, height]"
-                }
-            },
-            "required": ["found"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -259,19 +226,6 @@ fn tool_ax_click() -> Tool {
             "required": ["app", "query"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "clicked":     { "type": "boolean" },
-                "query":       { "type": "string" },
-                "destructive": {
-                    "type": "boolean",
-                    "description": "Present and true when the clicked element was identified \
-                        as potentially destructive."
-                }
-            },
-            "required": ["clicked"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -298,14 +252,6 @@ fn tool_ax_type() -> Tool {
             "required": ["app", "query", "text"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "typed":      { "type": "boolean" },
-                "char_count": { "type": "integer" }
-            },
-            "required": ["typed"]
-        }),
         annotations: annotations::DESTRUCTIVE,
     }
 }
@@ -327,14 +273,6 @@ fn tool_ax_set_value() -> Tool {
             "required": ["app", "query", "value"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "set":   { "type": "boolean" },
-                "value": { "type": "string" }
-            },
-            "required": ["set"]
-        }),
         annotations: annotations::DESTRUCTIVE,
     }
 }
@@ -354,14 +292,6 @@ fn tool_ax_get_value() -> Tool {
             "required": ["app", "query"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "found": { "type": "boolean" },
-                "value": { "type": "string" }
-            },
-            "required": ["found"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -378,25 +308,6 @@ fn tool_ax_list_windows() -> Tool {
             },
             "required": ["app"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "windows": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "title":  { "type": "string" },
-                            "bounds": {
-                                "type": "array",
-                                "items": { "type": "number" }
-                            }
-                        }
-                    }
-                }
-            },
-            "required": ["windows"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -419,15 +330,6 @@ fn tool_ax_screenshot() -> Tool {
             },
             "required": ["app"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "captured":      { "type": "boolean" },
-                "base64_png":    { "type": "string" },
-                "size_bytes":    { "type": "integer" }
-            },
-            "required": ["captured"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -454,15 +356,6 @@ fn tool_ax_click_at() -> Tool {
             "required": ["x", "y"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "clicked": { "type": "boolean" },
-                "x":       { "type": "integer" },
-                "y":       { "type": "integer" }
-            },
-            "required": ["clicked"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -471,9 +364,12 @@ fn tool_ax_find_visual() -> Tool {
     Tool {
         name: "ax_find_visual",
         title: "Find element via visual AI detection",
-        description: "Find a UI element using VLM (vision AI) when the accessibility tree fails. \
-            Takes a screenshot and uses AI to locate the element by natural-language description. \
-            Requires ANTHROPIC_API_KEY or OPENAI_API_KEY environment variable.",
+        description: "Locate a UI element by natural-language description when ax_find cannot. \
+            Returns a screenshot plus an MCP sampling request, so your own model finds the \
+            element; this server runs no vision model. Returns an error when the client does \
+            not support sampling: then call ax_screenshot and read the image yourself. With \
+            AXTERMINATOR_PRIORITY_MODE=explicit, an accessibility match is returned first, \
+            without a screenshot.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -496,16 +392,6 @@ fn tool_ax_find_visual() -> Tool {
             "required": ["app", "description"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "found": { "type": "boolean" },
-                "x":     { "type": "integer" },
-                "y":     { "type": "integer" },
-                "source_priority": { "type": "object" }
-            },
-            "required": ["found"]
-        }),
         annotations: annotations::OPEN_WORLD,
     }
 }
@@ -524,14 +410,6 @@ fn tool_ax_wait_idle() -> Tool {
             },
             "required": ["app"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "idle":       { "type": "boolean" },
-                "elapsed_ms": { "type": "integer" }
-            },
-            "required": ["idle"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -685,7 +563,32 @@ mod tests {
         assert_eq!(props["caller"]["default"], "agent");
         assert!(props["user_prompt"].is_object());
         assert_eq!(tool.input_schema["additionalProperties"], false);
-        assert!(tool.output_schema["properties"]["source_priority"].is_object());
+    }
+
+    #[test]
+    fn ax_find_visual_names_sampling_and_no_tool_asks_for_an_api_key() {
+        let tools = all_tools();
+        let visual = tools
+            .iter()
+            .find(|tool| tool.name == "ax_find_visual")
+            .expect("ax_find_visual tool exists");
+        assert!(visual.description.contains("MCP sampling"));
+        for tool in &tools {
+            assert!(!tool.description.contains("_API_KEY"), "{}", tool.name);
+        }
+    }
+
+    /// MCP 2025-11-25: a tool that lists an `outputSchema` must answer with
+    /// `structuredContent`. Results here carry text only, and strict clients
+    /// reject every call to a tool that breaks the rule.
+    #[test]
+    fn no_tool_promises_a_structured_result() {
+        let result = serde_json::to_value(ToolCallResult::ok("{}")).unwrap();
+        assert!(result.get("structuredContent").is_none());
+        for tool in all_tools() {
+            let listed = serde_json::to_value(&tool).unwrap();
+            assert!(listed.get("outputSchema").is_none(), "{}", tool.name);
+        }
     }
 
     #[test]
