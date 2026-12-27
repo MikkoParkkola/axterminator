@@ -100,6 +100,14 @@ struct WhatsNew {
 
 static WHATS_NEW: &[WhatsNew] = &[
     WhatsNew {
+        version: SemVer(0, 12, 0),
+        items: &[
+            "Screenshots arrive as pictures a model can see; scripts must read the image block instead of base64_png",
+            "ax_find_visual works in every agent that can look at pictures",
+            "Speech: ax_listen uses the recognition of macOS 26 and later, without an extra permission",
+        ],
+    },
+    WhatsNew {
         version: SemVer(0, 11, 2),
         items: &[
             "The tools work in Claude Code and other agents built on the official JavaScript MCP client",
