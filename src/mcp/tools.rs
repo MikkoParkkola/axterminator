@@ -474,7 +474,9 @@ fn tool_ax_find_visual() -> Tool {
         description: "Locate a UI element by natural-language description when ax_find cannot. \
             Returns a screenshot plus an MCP sampling request, so your own model finds the \
             element; this server runs no vision model. Returns an error when the client does \
-            not support sampling: then call ax_screenshot and read the image yourself.",
+            not support sampling: then call ax_screenshot and read the image yourself. With \
+            AXTERMINATOR_PRIORITY_MODE=explicit, an accessibility match is returned first, \
+            without a screenshot.",
         input_schema: json!({
             "type": "object",
             "properties": {
