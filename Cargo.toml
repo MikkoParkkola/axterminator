@@ -123,13 +123,13 @@ cocoa = "0.27"
 block = "0.1"
 
 # Async runtime
-tokio = { version = "1.52", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 # CancellationToken for cooperative task shutdown (watch feature)
 tokio-util = { version = "0.7", features = ["rt"], optional = true }
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde_json = "1.0.157"
 
 # Error handling
 thiserror = "2.0"
@@ -149,7 +149,7 @@ tungstenite = "0.30"
 sysinfo = "0.39"
 
 # URL parsing
-url = "2.5"
+url = "2.5.9"
 
 # Temporary files for screenshot capture paths passed to macOS `screencapture`.
 tempfile = "3.15"
