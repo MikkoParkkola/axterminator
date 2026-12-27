@@ -13,7 +13,6 @@ pub(crate) fn system_tools() -> Vec<Tool> {
             title: "Read file contents",
             description: "Read the contents of a file at the given path. Limited to 10 MB. Paths resolve ~ to home.",
             input_schema: json!({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
-            output_schema: json!({"type":"object","properties":{"path":{"type":"string"},"size_bytes":{"type":"integer"},"content":{"type":"string"}}}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -21,7 +20,6 @@ pub(crate) fn system_tools() -> Vec<Tool> {
             title: "Write content to a file",
             description: "Write or create a file. Creates parent directories. Overwrites by default.",
             input_schema: json!({"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"},"append":{"type":"boolean"}},"required":["path","content"]}),
-            output_schema: json!({"type":"object","properties":{"path":{"type":"string"},"bytes_written":{"type":"integer"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -29,7 +27,6 @@ pub(crate) fn system_tools() -> Vec<Tool> {
             title: "List directory contents",
             description: "List files and directories at the given path with size and type.",
             input_schema: json!({"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}),
-            output_schema: json!({"type":"object","properties":{"path":{"type":"string"},"entries":{"type":"array"},"count":{"type":"integer"}}}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -37,7 +34,6 @@ pub(crate) fn system_tools() -> Vec<Tool> {
             title: "List running processes",
             description: "Returns running processes with PID, name, CPU%, and memory usage. Filter with name argument.",
             input_schema: json!({"type":"object","properties":{"filter":{"type":"string"},"limit":{"type":"integer"}}}),
-            output_schema: json!({"type":"object","properties":{"processes":{"type":"array"},"total_count":{"type":"integer"}}}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -45,7 +41,6 @@ pub(crate) fn system_tools() -> Vec<Tool> {
             title: "Execute a shell command",
             description: "Execute a shell command via /bin/sh -c. Returns stdout, stderr, and exit code. Runs to completion with no timeout.",
             input_schema: json!({"type":"object","properties":{"command":{"type":"string"},"cwd":{"type":"string"}},"required":["command"]}),
-            output_schema: json!({"type":"object","properties":{"exit_code":{"type":"integer"},"stdout":{"type":"string"},"stderr":{"type":"string"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
     ]

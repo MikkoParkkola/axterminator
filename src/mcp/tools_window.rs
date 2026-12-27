@@ -13,7 +13,6 @@ pub(crate) fn window_tools() -> Vec<Tool> {
             title: "List all windows with positions",
             description: "Returns all visible windows across all apps with title, position, size, and app name.",
             input_schema: json!({"type":"object","properties":{"app":{"type":"string","description":"Optional app filter by name"}},"required":[]}),
-            output_schema: json!({"type":"object","properties":{"windows":{"type":"array"},"count":{"type":"integer"}}}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -21,7 +20,6 @@ pub(crate) fn window_tools() -> Vec<Tool> {
             title: "Focus a window by title or app",
             description: "Bring a window to the foreground. Uses osascript to activate the app and raise the window.",
             input_schema: json!({"type":"object","properties":{"app":{"type":"string","description":"App name to activate"},"title":{"type":"string","description":"Window title to focus (optional)"}},"required":["app"]}),
-            output_schema: json!({"type":"object","properties":{"focused":{"type":"string"},"ok":{"type":"boolean"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -29,7 +27,6 @@ pub(crate) fn window_tools() -> Vec<Tool> {
             title: "Move a window to new coordinates",
             description: "Move a window by title to new x,y coordinates. Uses AppleScript to set position.",
             input_schema: json!({"type":"object","properties":{"app":{"type":"string","description":"App name"},"title":{"type":"string","description":"Window title (partial match)"},"x":{"type":"integer"},"y":{"type":"integer"}},"required":["app","x","y"]}),
-            output_schema: json!({"type":"object","properties":{"moved":{"type":"boolean"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -37,7 +34,6 @@ pub(crate) fn window_tools() -> Vec<Tool> {
             title: "Resize a window",
             description: "Resize a window by title to new width and height. Uses AppleScript bounds.",
             input_schema: json!({"type":"object","properties":{"app":{"type":"string","description":"App name"},"title":{"type":"string","description":"Window title (partial match)"},"width":{"type":"integer"},"height":{"type":"integer"}},"required":["app","width","height"]}),
-            output_schema: json!({"type":"object","properties":{"resized":{"type":"boolean"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -45,7 +41,6 @@ pub(crate) fn window_tools() -> Vec<Tool> {
             title: "Minimize a window",
             description: "Minimize a window by title or minimize all windows of an app.",
             input_schema: json!({"type":"object","properties":{"app":{"type":"string","description":"App name"},"title":{"type":"string","description":"Window title (optional, minimizes all if omitted)"}},"required":["app"]}),
-            output_schema: json!({"type":"object","properties":{"minimized":{"type":"boolean"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -53,7 +48,6 @@ pub(crate) fn window_tools() -> Vec<Tool> {
             title: "Tile a window to screen region",
             description: "Tile a window to left, right, top, bottom, or full screen. Uses built-in macOS window tiling (macOS 15+).",
             input_schema: json!({"type":"object","properties":{"app":{"type":"string","description":"App name"},"position":{"type":"string","description":"left, right, top, bottom, or full"}},"required":["app","position"]}),
-            output_schema: json!({"type":"object","properties":{"tiled":{"type":"boolean"},"position":{"type":"string"}}}),
             annotations: annotations::DESTRUCTIVE,
         },
     ]

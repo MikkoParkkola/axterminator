@@ -123,32 +123,6 @@ fn tool_ax_listen() -> Tool {
             },
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "captured":       { "type": "boolean" },
-                "duration_ms":    { "type": "integer" },
-                "sample_rate":    { "type": "integer" },
-                "size_bytes":     { "type": "integer", "description": "WAV payload size before base64" },
-                "base64_wav":     { "type": "string" },
-                "transcript":     { "type": "string" },
-                "engine_used":    { "type": "string", "description": "Transcription engine that produced the transcript (\"apple\" or \"parakeet\")" },
-                "chunks": {
-                    "type": "array",
-                    "description": "Present when max_chunk_secs is set",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "index":       { "type": "integer" },
-                            "duration_ms": { "type": "integer" },
-                            "size_bytes":  { "type": "integer" },
-                            "base64_wav":  { "type": "string" }
-                        }
-                    }
-                }
-            },
-            "required": ["captured", "duration_ms", "sample_rate", "size_bytes"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -208,18 +182,6 @@ fn tool_ax_speak() -> Tool {
             "required": ["text"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "spoken":      { "type": "boolean" },
-                "duration_ms": { "type": "integer" },
-                "voice_used":  { "type": "string" },
-                "engine_requested": { "type": "string" },
-                "engine_used": { "type": "string" },
-                "fallback_reason": { "type": "string" }
-            },
-            "required": ["spoken", "duration_ms", "voice_used", "engine_requested", "engine_used"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -233,17 +195,6 @@ fn tool_ax_audio_voices() -> Tool {
             available on this machine. Use these identifiers with `ax_speak.voice` \
             to request a specific system voice.",
         input_schema: json!({ "type": "object", "additionalProperties": false }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "voice_count": { "type": "integer" },
-                "voices": {
-                    "type": "array",
-                    "items": { "type": "string" }
-                }
-            },
-            "required": ["voice_count", "voices"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -261,30 +212,6 @@ fn tool_ax_audio_devices() -> Tool {
             \n\
             Example: `{}`",
         input_schema: json!({ "type": "object", "additionalProperties": false }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "device_count": { "type": "integer" },
-                "devices": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "name":              { "type": "string" },
-                            "id":                { "type": "string" },
-                            "is_input":          { "type": "boolean" },
-                            "is_output":         { "type": "boolean" },
-                            "sample_rate":       { "type": "number" },
-                            "is_default_input":  { "type": "boolean" },
-                            "is_default_output": { "type": "boolean" }
-                        },
-                        "required": ["name", "id", "is_input", "is_output",
-                                     "sample_rate", "is_default_input", "is_default_output"]
-                    }
-                }
-            },
-            "required": ["device_count", "devices"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -746,16 +673,6 @@ mod tests {
         assert!(
             names.contains(&"parakeet"),
             "parakeet missing from engine enum"
-        );
-    }
-
-    #[test]
-    fn ax_listen_output_schema_includes_engine_used_field() {
-        let tool = tool_ax_listen();
-        let props = &tool.output_schema["properties"];
-        assert!(
-            props["engine_used"].is_object(),
-            "engine_used missing from output schema"
         );
     }
 

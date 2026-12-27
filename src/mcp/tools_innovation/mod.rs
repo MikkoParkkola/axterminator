@@ -97,14 +97,6 @@ fn tool_ax_run_script() -> Tool {
             "required": ["script"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "success": { "type": "boolean" },
-                "output":  { "type": "string" }
-            },
-            "required": ["success"]
-        }),
         annotations: annotations::DESTRUCTIVE,
     }
 }
@@ -132,37 +124,6 @@ fn tool_ax_analyze() -> Tool {
             },
             "required": ["app"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "node_count":   { "type": "integer" },
-                "app_state":    { "type": "string" },
-                "patterns": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "pattern":    { "type": "string" },
-                            "confidence": { "type": "number" }
-                        },
-                        "required": ["pattern", "confidence"]
-                    }
-                },
-                "suggestions": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "action": { "type": "string" },
-                            "tool":   { "type": "string" },
-                            "query":  { "type": "string" }
-                        },
-                        "required": ["action", "tool"]
-                    }
-                }
-            },
-            "required": ["node_count", "app_state", "patterns", "suggestions"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -224,15 +185,6 @@ fn tool_ax_workflow_create() -> Tool {
             "required": ["name"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "created":    { "type": "boolean" },
-                "name":       { "type": "string" },
-                "step_count": { "type": "integer" }
-            },
-            "required": ["created", "name"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -255,18 +207,6 @@ fn tool_ax_workflow_step() -> Tool {
             "required": ["name"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "step_id":      { "type": ["string", "null"] },
-                "step_index":   { "type": "integer" },
-                "completed":    { "type": "boolean" },
-                "action":       { "type": ["string", "null"] },
-                "ok":           { "type": "boolean" },
-                "message":      { "type": "string" }
-            },
-            "required": ["completed"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -287,17 +227,6 @@ fn tool_ax_workflow_status() -> Tool {
             },
             "required": ["name"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "name":         { "type": "string" },
-                "current_step": { "type": "integer" },
-                "total_steps":  { "type": "integer" },
-                "completed":    { "type": "boolean" },
-                "results_count":{ "type": "integer" }
-            },
-            "required": ["name", "current_step", "total_steps", "completed"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -324,30 +253,6 @@ fn tool_ax_query() -> Tool {
             "required": ["app", "query"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "confidence":        { "type": "number" },
-                "scene_description": { "type": "string" },
-                "matches": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "role":         { "type": "string" },
-                            "label":        { "type": "string" },
-                            "match_score":  { "type": "number" },
-                            "match_reason": { "type": "string" },
-                            "bounds": {
-                                "type": "array",
-                                "items": { "type": "number" }
-                            }
-                        }
-                    }
-                }
-            },
-            "required": ["confidence"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -369,19 +274,6 @@ fn tool_ax_app_profile() -> Tool {
             },
             "required": ["app"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "found":        { "type": "boolean" },
-                "name":         { "type": "string" },
-                "app_id":       { "type": "string" },
-                "cdp_port":     { "type": "integer" },
-                "capabilities": { "type": "array", "items": { "type": "string" } },
-                "selectors":    { "type": "object" },
-                "shortcuts":    { "type": "object" }
-            },
-            "required": ["found"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -434,18 +326,6 @@ fn tool_ax_test_run() -> Tool {
             "required": ["app", "test_name"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "passed":           { "type": "boolean" },
-                "test_name":        { "type": "string" },
-                "steps_completed":  { "type": "integer" },
-                "elapsed_ms":       { "type": "integer" },
-                "failures":         { "type": "array", "items": { "type": "string" } },
-                "screenshots":      { "type": "array", "items": { "type": "string" } }
-            },
-            "required": ["passed", "test_name"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -482,16 +362,6 @@ fn tool_ax_track_workflow() -> Tool {
             },
             "required": ["app"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "action":      { "type": "string" },
-                "recorded":    { "type": "boolean" },
-                "workflows":   { "type": "array" },
-                "stats":       { "type": "object" }
-            },
-            "required": ["action"]
         }),
         annotations: annotations::ACTION,
     }
@@ -542,16 +412,6 @@ fn tool_ax_record() -> Tool {
             },
             "required": ["app"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "recording":   { "type": "boolean" },
-                "event_count": { "type": "integer" },
-                "action":      { "type": "string" },
-                "events":      { "type": "array" }
-            },
-            "required": ["action"]
         }),
         annotations: annotations::ACTION,
     }
@@ -1092,15 +952,6 @@ fn tool_ax_clipboard() -> Tool {
             "required": ["action"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "action":  { "type": "string" },
-                "text":    { "type": "string" },
-                "written": { "type": "boolean" }
-            },
-            "required": ["action"]
-        }),
         // Reads are safe; the annotation reflects the write path (more conservative).
         annotations: annotations::DESTRUCTIVE,
     }
@@ -1121,16 +972,6 @@ fn tool_ax_session_info() -> Tool {
             "type": "object",
             "properties": {},
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "connected_apps": { "type": "array", "items": { "type": "string" } },
-                "tool_count":     { "type": "integer" },
-                "security_mode":  { "type": "string" },
-                "version":        { "type": "string" }
-            },
-            "required": ["connected_apps", "tool_count", "security_mode", "version"]
         }),
         annotations: annotations::READ_ONLY,
     }
@@ -1164,15 +1005,6 @@ fn tool_ax_undo() -> Tool {
             },
             "required": ["app"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "app":    { "type": "string" },
-                "undone": { "type": "integer" },
-                "ok":     { "type": "boolean" }
-            },
-            "required": ["app", "undone", "ok"]
         }),
         annotations: annotations::DESTRUCTIVE,
     }
@@ -1332,17 +1164,6 @@ fn tool_ax_visual_diff() -> Tool {
             "required": ["app", "baseline"],
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "diff_percent":  { "type": "number" },
-                "bytes_changed": { "type": "integer" },
-                "total_bytes":   { "type": "integer" },
-                "threshold":     { "type": "number" },
-                "passed":        { "type": "boolean" }
-            },
-            "required": ["diff_percent", "bytes_changed", "total_bytes", "threshold", "passed"]
-        }),
         annotations: annotations::READ_ONLY,
     }
 }
@@ -1474,30 +1295,6 @@ fn tool_ax_a11y_audit() -> Tool {
             },
             "required": ["app"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "issue_count": { "type": "integer" },
-                "critical":    { "type": "integer" },
-                "warning":     { "type": "integer" },
-                "info":        { "type": "integer" },
-                "issues": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "severity": { "type": "string" },
-                            "issue":    { "type": "string" },
-                            "role":     { "type": "string" },
-                            "wcag":     { "type": "string" },
-                            "bounds":   {}
-                        },
-                        "required": ["severity", "issue", "wcag"]
-                    }
-                }
-            },
-            "required": ["issue_count", "critical", "warning", "info", "issues"]
         }),
         annotations: annotations::READ_ONLY,
     }

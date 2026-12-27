@@ -83,17 +83,6 @@ fn tool_ax_browser_launch() -> Tool {
             },
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "launched":     { "type": "boolean" },
-                "container_id": { "type": "string" },
-                "cdp_url":      { "type": "string" },
-                "vnc_addr":     { "type": "string" },
-                "browser":      { "type": "string" }
-            },
-            "required": ["launched"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -115,14 +104,6 @@ fn tool_ax_browser_stop() -> Tool {
             },
             "required": ["container_id"],
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "stopped":      { "type": "boolean" },
-                "container_id": { "type": "string" }
-            },
-            "required": ["stopped"]
         }),
         annotations: annotations::DESTRUCTIVE,
     }

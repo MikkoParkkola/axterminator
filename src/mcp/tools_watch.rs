@@ -80,16 +80,6 @@ fn tool_ax_watch_start() -> Tool {
             },
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "started":         { "type": "boolean" },
-                "audio_enabled":   { "type": "boolean" },
-                "camera_enabled":  { "type": "boolean" },
-                "message":         { "type": "string" }
-            },
-            "required": ["started", "audio_enabled", "camera_enabled"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -106,14 +96,6 @@ fn tool_ax_watch_stop() -> Tool {
             "type": "object",
             "additionalProperties": false
         }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "stopped": { "type": "boolean" },
-                "message": { "type": "string" }
-            },
-            "required": ["stopped"]
-        }),
         annotations: annotations::ACTION,
     }
 }
@@ -127,14 +109,6 @@ fn tool_ax_watch_status() -> Tool {
         input_schema: json!({
             "type": "object",
             "additionalProperties": false
-        }),
-        output_schema: json!({
-            "type": "object",
-            "properties": {
-                "audio_running":  { "type": "boolean" },
-                "camera_running": { "type": "boolean" }
-            },
-            "required": ["audio_running", "camera_running"]
         }),
         annotations: annotations::READ_ONLY,
     }

@@ -12,7 +12,6 @@ pub(crate) fn extended_system_tools() -> Vec<Tool> {
             title: "Get memory statistics",
             description: "Physical memory, swap, memory pressure, top consumers.",
             input_schema: json!({"type":"object","properties":{},"additionalProperties":false}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -20,7 +19,6 @@ pub(crate) fn extended_system_tools() -> Vec<Tool> {
             title: "Get disk usage",
             description: "Free space and capacity for a path via df.",
             input_schema: json!({"type":"object","properties":{"path":{"type":"string"}}}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -28,7 +26,6 @@ pub(crate) fn extended_system_tools() -> Vec<Tool> {
             title: "Get network interfaces",
             description: "Network interfaces with IPs and MAC addresses.",
             input_schema: json!({"type":"object","properties":{},"additionalProperties":false}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -36,7 +33,6 @@ pub(crate) fn extended_system_tools() -> Vec<Tool> {
             title: "Get power and thermal status",
             description: "Battery, charging, thermal, CPU, uptime via pmset + sysctl.",
             input_schema: json!({"type":"object","properties":{},"additionalProperties":false}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -44,7 +40,6 @@ pub(crate) fn extended_system_tools() -> Vec<Tool> {
             title: "List launchd agents",
             description: "User launchd agents with load status.",
             input_schema: json!({"type":"object","properties":{"filter":{"type":"string"}}}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::READ_ONLY,
         },
     ]

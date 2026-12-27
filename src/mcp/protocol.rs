@@ -419,8 +419,6 @@ pub struct Tool {
     pub description: &'static str,
     #[serde(rename = "inputSchema")]
     pub input_schema: Value,
-    #[serde(rename = "outputSchema")]
-    pub output_schema: Value,
     pub annotations: ToolAnnotations,
 }
 

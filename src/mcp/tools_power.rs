@@ -12,7 +12,6 @@ pub(crate) fn power_tools() -> Vec<Tool> {
             title: "Find and replace in a file",
             description: "Replace all occurrences of a string in a file. Returns number of replacements. Creates a backup with .bak extension.",
             input_schema: json!({"type":"object","properties":{"path":{"type":"string"},"find":{"type":"string"},"replace":{"type":"string"},"backup":{"type":"boolean","description":"Create .bak backup (default true)"}},"required":["path","find","replace"]}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -20,7 +19,6 @@ pub(crate) fn power_tools() -> Vec<Tool> {
             title: "Search file contents",
             description: "Search for a pattern in files using grep. Returns matching files with line numbers and context.",
             input_schema: json!({"type":"object","properties":{"pattern":{"type":"string"},"path":{"type":"string","description":"File or directory path"},"max_results":{"type":"integer","description":"Max matches (default 50)"}},"required":["pattern"]}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -28,7 +26,6 @@ pub(crate) fn power_tools() -> Vec<Tool> {
             title: "Delete a file or empty directory",
             description: "Delete a file or empty directory at the given path. Returns success/failure.",
             input_schema: json!({"type":"object","properties":{"path":{"type":"string"},"recursive":{"type":"boolean","description":"Recursively delete directories (default false)"}},"required":["path"]}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -36,7 +33,6 @@ pub(crate) fn power_tools() -> Vec<Tool> {
             title: "HTTP GET request",
             description: "Make an HTTP GET request and return status, headers, and body.",
             input_schema: json!({"type":"object","properties":{"url":{"type":"string"},"headers":{"type":"object","description":"Additional headers"}},"required":["url"]}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::READ_ONLY,
         },
         Tool {
@@ -44,7 +40,6 @@ pub(crate) fn power_tools() -> Vec<Tool> {
             title: "Launch or quit an application",
             description: "Launch an app by name or bundle ID, or quit by PID/name.",
             input_schema: json!({"type":"object","properties":{"app":{"type":"string","description":"App name or bundle ID"},"action":{"type":"string","description":"launch or quit"}},"required":["app","action"]}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::DESTRUCTIVE,
         },
         Tool {
@@ -52,7 +47,6 @@ pub(crate) fn power_tools() -> Vec<Tool> {
             title: "Send a macOS notification",
             description: "Post a notification to the macOS Notification Center via osascript.",
             input_schema: json!({"type":"object","properties":{"title":{"type":"string"},"message":{"type":"string"},"sound":{"type":"string","description":"Sound name or 'default'"}},"required":["title","message"]}),
-            output_schema: json!({"type":"object"}),
             annotations: annotations::DESTRUCTIVE,
         },
     ]
