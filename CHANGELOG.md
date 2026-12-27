@@ -7,12 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-27
+
 ### Fixed
-- Agents built on the official JavaScript MCP client can use the tools. That client rejected every successful call, because each tool listed an `outputSchema` and no result carried `structuredContent`. Tools no longer list `outputSchema`; their results are unchanged. In the Rust library, `mcp::protocol::Tool` loses its `output_schema` field.
+- The tools work in Claude Code and other agents built on the official JavaScript MCP client. That client rejected every successful call, because each tool listed an `outputSchema` and no result carried `structuredContent`. Tools no longer list `outputSchema`; their results are unchanged. In the Rust library, `mcp::protocol::Tool` loses its `output_schema` field.
+- `ax_type` and `axterminator type` type emoji and other characters outside the 16-bit range. They were dropped without an error.
 - `ax_find_visual`'s description no longer asks for an API key that nothing reads. It now says what the tool does: it returns a screenshot plus an MCP sampling request for your own model, or an error when the client does not support sampling. With `AXTERMINATOR_PRIORITY_MODE=explicit` an accessibility match comes first. The README and ADR-0001 say the same.
 
 ### Security
-- **rustix 1.1.5 -> 1.1.6**, clearing RUSTSEC-2026-0486.
+- **serde_json 1.0.151 -> 1.0.157**, clearing RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. RUSTSEC-2026-0650 is a stack overflow while parsing untrusted JSON.
+- **url 2.5.8 -> 2.5.9**, clearing RUSTSEC-2026-0592 (stack overflow on nested `blob:` addresses).
+- **webpki-root-certs 1.0.7 -> 1.0.10**, clearing RUSTSEC-2026-0383 (trust in distrusted emSign certificates).
+- **rustix 1.1.4 -> 1.1.6**, clearing RUSTSEC-2026-0486.
+- **tokio 1.53.1 -> 1.54.2**, clearing RUSTSEC-2026-0386.
+
+### Changed
+- Other dependencies move to their current compatible versions, among them ort 2.0.0-rc.13 -> rc.15, lru 0.18.5 -> 0.19.2 and clap 4.6.7 -> 4.6.10.
 
 ## [0.11.1] - 2026-10-10
 
