@@ -57,7 +57,8 @@ fn tool_ax_listen() -> Tool {
               ONNX Runtime, requires model download — see `~/.axterminator/models/`)\n\
             \n\
             Duration is capped at 30 seconds. The call returns within `duration + 1s`; \
-            with `transcribe` it can take up to a minute while a language model downloads. When transcription \
+            with `transcribe` it can take up to a minute while a language model downloads, and \
+            longer while macOS waits for an answer to the permission question. When transcription \
             fails, `transcript_error` says why and the audio is still returned.\n\
             \n\
             For long captures, set `max_chunk_secs` to split audio into smaller segments \

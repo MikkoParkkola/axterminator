@@ -18,7 +18,15 @@ private final class Job: @unchecked Sendable {
         done.signal()
     }
 
-    func setInstalling(_ value: Bool) { lock.withLock { installing = value } }
+    /// False when the caller gave up: then nothing may be downloaded any more.
+    func startInstalling() -> Bool {
+        lock.withLock {
+            installing = !abandoned
+            return installing
+        }
+    }
+
+    func endInstalling() { lock.withLock { installing = false } }
 
     /// The caller gave up and has deleted the file.
     var isAbandoned: Bool { lock.withLock { abandoned } }
@@ -99,9 +107,9 @@ private func transcribe(_ url: URL, _ wanted: Locale, _ job: Job) async throws -
 @available(macOS 26, *)
 private func analyze(_ url: URL, _ module: any SpeechModule, _ job: Job) async throws {
     if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
-        job.setInstalling(true)
+        guard job.startInstalling() else { throw CancellationError() }
         try await request.downloadAndInstall()
-        job.setInstalling(false)
+        job.endInstalling()
         if job.isAbandoned { throw CancellationError() }
     }
     let analyzer = SpeechAnalyzer(modules: [module])
