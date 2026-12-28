@@ -47,7 +47,8 @@ pub(super) fn read_running_apps(
     uri: &str,
     _registry: &Arc<AppRegistry>,
 ) -> Result<ResourceReadResult, ResourceError> {
-    let apps = list_running_apps();
+    let apps = list_running_apps()
+        .map_err(|e| ResourceError::operation_failed(format!("list apps: {e}")))?;
     let payload = json!({ "apps": apps });
 
     Ok(ResourceReadResult {
@@ -718,15 +719,14 @@ fn build_node(
 }
 
 /// Enumerate running applications via `sysinfo`.
-fn list_running_apps() -> Vec<Value> {
+fn list_running_apps() -> Result<Vec<Value>, sysinfo::Error> {
     use sysinfo::System;
 
-    let Ok(mut sys) = System::new() else {
-        return Vec::new();
-    };
+    let mut sys = System::new()?;
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
 
-    sys.processes()
+    Ok(sys
+        .processes()
         .values()
         .filter_map(|proc| {
             let name = proc.name().to_string_lossy().into_owned();
@@ -739,5 +739,5 @@ fn list_running_apps() -> Vec<Value> {
                 "pid": proc.pid().as_u32(),
             }))
         })
-        .collect()
+        .collect())
 }

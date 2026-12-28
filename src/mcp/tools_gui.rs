@@ -487,8 +487,10 @@ fn handle_get_tree_llm_format(app_name: &str, registry: &Arc<AppRegistry>) -> To
 }
 
 pub(crate) fn handle_list_apps() -> ToolCallResult {
-    let apps = list_running_apps();
-    ToolCallResult::ok(json!({ "apps": apps }).to_string())
+    match list_running_apps() {
+        Ok(apps) => ToolCallResult::ok(json!({ "apps": apps }).to_string()),
+        Err(e) => ToolCallResult::error(format!("list apps: {e}")),
+    }
 }
 
 pub(crate) fn handle_drag(args: &Value, registry: &Arc<AppRegistry>) -> ToolCallResult {
