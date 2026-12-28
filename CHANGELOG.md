@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `axterminator mcp serve` sends one small message a day so active installs can be counted: the version, the processor type and a random install id, nothing about apps or tools. The receiver also stores the city and country of the connection, not the IP address. `AXTERMINATOR_NO_TELEMETRY=1`, `NO_TELEMETRY=1` or `DO_NOT_TRACK=1` switches it off.
+
 ### Fixed
 - `ax_screenshot` and `ax_find_visual` picture the app's front window. They could return the menu bar or a small invisible helper window instead, mostly while the app was in front. An app without an open window gives an error.
 - `ax_screenshot` gives an error when macOS refuses the capture. It used to photograph that part of the screen instead, which could show another app.
