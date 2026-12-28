@@ -229,7 +229,7 @@ Yes. Add `axterminator mcp install --client codex` (or `--client claude-code`, e
 
 **Does it send anything home?**
 
-One small message a day, only while `axterminator mcp serve` runs, so we can count active installs:
+One small message a day to `telemetry.revaluator.ai`, this project's own receiver on Cloudflare, only while `axterminator mcp serve` runs. It lets us count active installs:
 
 ```json
 {"project":"axterminator","event":"heartbeat","version":"<version>","runtime":"macos/aarch64","install_id":"<32 random characters>"}
