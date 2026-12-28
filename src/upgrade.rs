@@ -100,6 +100,14 @@ struct WhatsNew {
 
 static WHATS_NEW: &[WhatsNew] = &[
     WhatsNew {
+        version: SemVer(0, 12, 1),
+        items: &[
+            "Screenshots show the app's front window, not its menu bar or a hidden helper window",
+            "Processor use is a real percentage; the figures were 100 times too high",
+            "The MCP server sends one small message a day to count active installs. AXTERMINATOR_NO_TELEMETRY=1 switches it off",
+        ],
+    },
+    WhatsNew {
         version: SemVer(0, 12, 0),
         items: &[
             "Screenshots arrive as pictures a model can see; scripts must read the image block instead of base64_png",
