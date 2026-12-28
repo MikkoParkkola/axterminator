@@ -2,7 +2,7 @@
   "mcpServers": {
     "axterminator": {
       "command": "npx",
-      "args": ["-y", "axterminator@0.12.0", "mcp", "serve"]
+      "args": ["-y", "axterminator@0.12.1", "mcp", "serve"]
     }
   }
 }
