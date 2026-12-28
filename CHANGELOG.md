@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- `ax_screenshot` and `ax_find_visual` picture the app's front window. They could return the menu bar or a small invisible helper window instead, mostly while the app was in front. An app without an open window gives an error.
+- `ax_screenshot` gives an error when macOS refuses the capture. It used to photograph that part of the screen instead, which could show another app.
 - `ax_process_list` and `ax_system_power` report processor use as a percentage. The figures were 100 times too high. A process that keeps one core busy now reads about 100, and `cpu_usage_pct` stays between 0 and 100.
 
 ## [0.12.0] - 2026-12-28

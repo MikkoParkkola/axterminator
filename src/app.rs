@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use core_graphics::geometry::CGRect;
+use core_graphics::geometry::{CGPoint, CGRect, CGSize};
 
 use crate::accessibility::{
     self, AXUIElementRef, attributes, create_application_element, get_attribute,
@@ -78,9 +78,7 @@ impl AXApp {
         let (wid, frame) = self.frontmost_window()?;
         let frame =
             frame.ok_or_else(|| AXError::SystemError("The window has no position".into()))?;
-        let png = Self::capture_window(wid)?
-            .ok_or_else(|| AXError::ActionFailed("The window could not be captured".into()))?;
-        Ok((png, frame))
+        Ok((Self::capture_window(wid)?, frame))
     }
 
     /// Windows — returns `AXResult` for Rust-native callers.
@@ -230,20 +228,15 @@ impl AXApp {
 
     /// Capture screenshot of the application's frontmost window.
     ///
-    /// Uses `CGWindowListCopyWindowInfo` to find the window ID by PID,
-    /// then `screencapture -l <windowID>` for the actual capture. Falls back to
-    /// a region-based capture derived from the AX window bounds when the
-    /// primary method fails.
+    /// An error when macOS refuses: a picture of the screen area instead could
+    /// show another app's window.
     fn capture_screenshot(&self) -> AXResult<Vec<u8>> {
         let (wid, _) = self.frontmost_window()?;
-        match Self::capture_window(wid)? {
-            Some(png) => Ok(png),
-            None => self.capture_screenshot_fallback(),
-        }
+        Self::capture_window(wid)
     }
 
-    /// Capture one window without its shadow; `None` when macOS refuses.
-    fn capture_window(wid: u32) -> AXResult<Option<Vec<u8>>> {
+    /// Capture one window without its shadow.
+    fn capture_window(wid: u32) -> AXResult<Vec<u8>> {
         let temp_dir = tempfile::Builder::new()
             .prefix("axterminator_screenshot_")
             .tempdir()
@@ -260,20 +253,20 @@ impl AXApp {
             .map_err(|e| AXError::SystemError(e.to_string()))?;
 
         if !output.status.success() {
-            return Ok(None);
+            return Err(AXError::ActionFailed(
+                "The window could not be captured".into(),
+            ));
         }
 
-        std::fs::read(&temp_path)
-            .map(Some)
-            .map_err(|e| AXError::SystemError(e.to_string()))
+        std::fs::read(&temp_path).map_err(|e| AXError::SystemError(e.to_string()))
     }
 
     /// Return the `CGWindowID` and frame of this app's frontmost normal window.
     ///
     /// Iterates the system-wide window list via `CGWindowListCopyWindowInfo`,
-    /// filters by owner PID and window layer 0 (normal windows only, excluding
-    /// menu bars, overlays, and other system-managed layers), and returns the
-    /// first match. The frame is in screen points, origin at the top left.
+    /// filters by owner PID and window layer 0 (excluding overlays and other
+    /// system-managed layers), and lets [`pick_window`] choose. The frame is in
+    /// screen points, origin at the top left.
     ///
     /// # Safety
     ///
@@ -284,6 +277,7 @@ impl AXApp {
     fn frontmost_window(&self) -> AXResult<(u32, Option<CGRect>)> {
         use core_foundation::array::CFArray;
         use core_foundation::base::{CFType, TCFType};
+        use core_foundation::boolean::CFBoolean;
         use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
         use core_foundation::number::{CFNumber, CFNumberRef};
         use core_foundation::string::CFString;
@@ -316,6 +310,9 @@ impl AXApp {
         let wid_key = CFString::new("kCGWindowNumber");
         let layer_key = CFString::new("kCGWindowLayer");
         let bounds_key = CFString::new("kCGWindowBounds");
+        let onscreen_key = CFString::new("kCGWindowIsOnscreen");
+        let alpha_key = CFString::new("kCGWindowAlpha");
+        let mut candidates = Vec::new();
 
         for i in 0..array.len() {
             let Some(entry) = array.get(i) else { continue };
@@ -364,51 +361,40 @@ impl AXApp {
                     .find(&bounds_key)
                     .and_then(|bounds| bounds.downcast::<CFDictionary>())
                     .and_then(|bounds| CGRect::from_dict_representation(&bounds));
-                return Ok((wid as u32, frame));
+                // macOS leaves the key out for windows that are not on screen.
+                let on_screen = dict
+                    .find(&onscreen_key)
+                    .and_then(|value| value.downcast::<CFBoolean>())
+                    .is_some_and(bool::from);
+                let transparent = dict
+                    .find(&alpha_key)
+                    .and_then(|value| value.downcast::<CFNumber>())
+                    .and_then(|alpha| alpha.to_f64())
+                    .is_some_and(|alpha| alpha <= 0.0);
+                candidates.push(WindowCandidate {
+                    id: wid as u32,
+                    frame,
+                    on_screen: on_screen && !transparent,
+                });
             }
         }
 
-        Err(AXError::SystemError(format!(
-            "No window found for PID {} via CGWindowListCopyWindowInfo",
-            self.pid
-        )))
-    }
-
-    /// Fallback screenshot using the AX window bounds for a region capture.
-    ///
-    /// Invoked when the window-ID path fails (e.g., sandboxed app, missing
-    /// Screen Recording permission for the CGWindowList API).
-    fn capture_screenshot_fallback(&self) -> AXResult<Vec<u8>> {
-        let windows = self.get_windows()?;
-        let win = windows
-            .first()
-            .ok_or_else(|| AXError::SystemError("No windows to screenshot".into()))?;
-        let (x, y, w, h) = win
-            .bounds()
-            .ok_or_else(|| AXError::SystemError("Window has no bounds".into()))?;
-
-        let temp_dir = tempfile::Builder::new()
-            .prefix("axterminator_screenshot_")
-            .tempdir()
-            .map_err(|e| AXError::SystemError(e.to_string()))?;
-        let temp_path = temp_dir.path().join("capture.png");
-        let region = format!("{},{},{},{}", x as i32, y as i32, w as i32, h as i32);
-        let output = Command::new("screencapture")
-            .arg("-R")
-            .arg(&region)
-            .arg("-x")
-            .arg(&temp_path)
-            .output()
-            .map_err(|e| AXError::SystemError(e.to_string()))?;
-
-        if !output.status.success() {
-            return Err(AXError::ActionFailed(
-                "Screenshot failed (both window-id and region methods)".into(),
-            ));
-        }
-
-        let data = std::fs::read(&temp_path).map_err(|e| AXError::SystemError(e.to_string()))?;
-        Ok(data)
+        let real_frames = || {
+            Ok(self
+                .get_windows()?
+                .iter()
+                .filter_map(AXElement::bounds)
+                .map(|(x, y, w, h)| CGRect::new(&CGPoint::new(x, y), &CGSize::new(w, h)))
+                .collect())
+        };
+        pick_window(&candidates, real_frames)?
+            .map(|window| (window.id, window.frame))
+            .ok_or_else(|| {
+                AXError::SystemError(format!(
+                    "No open window found for the app with PID {}",
+                    self.pid
+                ))
+            })
     }
 
     /// Get all windows
@@ -805,9 +791,86 @@ fn cf_array_to_vec(cf_ref: core_foundation::base::CFTypeRef) -> Option<Vec<AXUIE
     }
 }
 
+/// One normal-layer window of an app, in the order macOS lists them.
+struct WindowCandidate {
+    id: u32,
+    frame: Option<CGRect>,
+    on_screen: bool,
+}
+
+/// The window a person would call the app's front window.
+///
+/// Apps also own invisible normal-layer windows: a copy of the menu bar, icon
+/// holders, one-point helpers. macOS lists windows on screen from front to
+/// back, so the first of those wins. When none is on screen (minimised, or on
+/// another Space) only the accessibility tree tells a real window from a
+/// helper: `real_frames` gives the frames it reports, front window first.
+fn pick_window(
+    windows: &[WindowCandidate],
+    real_frames: impl FnOnce() -> AXResult<Vec<CGRect>>,
+) -> AXResult<Option<&WindowCandidate>> {
+    if let Some(front) = windows.iter().find(|window| window.on_screen) {
+        return Ok(Some(front));
+    }
+    Ok(real_frames()?.iter().find_map(|real| {
+        windows
+            .iter()
+            .find(|window| window.frame.is_some_and(|frame| same_frame(&frame, real)))
+    }))
+}
+
+/// Equal to the point: the two macOS interfaces round differently.
+fn same_frame(a: &CGRect, b: &CGRect) -> bool {
+    let near = |x: f64, y: f64| (x - y).abs() <= 1.0;
+    near(a.origin.x, b.origin.x)
+        && near(a.origin.y, b.origin.y)
+        && near(a.size.width, b.size.width)
+        && near(a.size.height, b.size.height)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn frame(width: f64, height: f64) -> CGRect {
+        CGRect::new(&CGPoint::new(0.0, 0.0), &CGSize::new(width, height))
+    }
+
+    fn window(id: u32, width: f64, height: f64, on_screen: bool) -> WindowCandidate {
+        WindowCandidate {
+            id,
+            frame: Some(frame(width, height)),
+            on_screen,
+        }
+    }
+
+    #[test]
+    fn pick_window_skips_invisible_helpers_before_the_front_window() {
+        let windows = [
+            window(1, 1800.0, 39.0, false),
+            window(2, 420.0, 292.0, true),
+            window(3, 1627.0, 943.0, true),
+        ];
+        let picked = pick_window(&windows, || panic!("not needed")).unwrap();
+        assert_eq!(picked.map(|w| w.id), Some(2));
+    }
+
+    #[test]
+    fn pick_window_matches_the_accessibility_front_window_when_none_is_on_screen() {
+        let windows = [
+            window(1, 1800.0, 39.0, false),
+            window(2, 900.0, 600.0, false),
+            window(3, 300.0, 80.0, false),
+        ];
+        let real = || Ok(vec![frame(300.4, 80.0), frame(900.0, 600.0)]);
+        assert_eq!(pick_window(&windows, real).unwrap().map(|w| w.id), Some(3));
+    }
+
+    #[test]
+    fn pick_window_finds_nothing_when_only_helpers_exist() {
+        let windows = [window(1, 1800.0, 39.0, false), window(2, 64.0, 64.0, false)];
+        assert!(pick_window(&windows, || Ok(Vec::new())).unwrap().is_none());
+    }
 
     #[test]
     fn test_search_criteria_parse_simple_text() {
