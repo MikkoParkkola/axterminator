@@ -120,7 +120,12 @@ pub(crate) fn call_system_tool(name: &str, args: &Value, _mode: &str) -> ToolCal
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_lowercase());
             let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(50) as usize;
-            let mut sys = sysinfo::System::new_all();
+            let mut sys = match sysinfo::System::new_all() {
+                Ok(sys) => sys,
+                Err(e) => return ToolCallResult::error(format!("process list: {e}")),
+            };
+            // CPU use is the difference between two readings.
+            std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
             sys.refresh_all();
             let mut procs: Vec<Value> = Vec::new();
             for (pid, proc) in sys.processes() {
@@ -133,7 +138,7 @@ pub(crate) fn call_system_tool(name: &str, args: &Value, _mode: &str) -> ToolCal
                 procs.push(json!({
                     "pid": pid.as_u32(),
                     "name": name,
-                    "cpu_percent": (proc.cpu_usage() * 100.0),
+                    "cpu_percent": proc.cpu_usage(),
                     "memory_mb": (proc.memory() as f64 / (1024.0 * 1024.0)),
                 }));
                 if procs.len() >= limit {

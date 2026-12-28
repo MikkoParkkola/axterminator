@@ -16,11 +16,10 @@ use serde_json::{Value, json};
 /// Return a JSON array of all running processes.
 ///
 /// Uses `sysinfo` to enumerate processes.
-pub(crate) fn list_running_apps() -> Vec<serde_json::Value> {
+pub(crate) fn list_running_apps() -> Result<Vec<serde_json::Value>, sysinfo::Error> {
     use sysinfo::System;
 
-    let mut sys = System::new_all();
-    sys.refresh_all();
+    let sys = System::new_all()?;
 
     let mut apps: Vec<serde_json::Value> = sys
         .processes()
@@ -42,7 +41,7 @@ pub(crate) fn list_running_apps() -> Vec<serde_json::Value> {
         na.cmp(nb)
     });
 
-    apps
+    Ok(apps)
 }
 
 // ---------------------------------------------------------------------------

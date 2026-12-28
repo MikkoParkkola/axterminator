@@ -947,7 +947,7 @@ fn cmd_apps() -> Result<()> {
 
     let mut sys = System::new_with_specifics(
         RefreshKind::nothing().with_processes(ProcessRefreshKind::nothing()),
-    );
+    )?;
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
 
     let ax_enabled = axterminator::check_accessibility_enabled();

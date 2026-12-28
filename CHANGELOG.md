@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `ax_process_list` and `ax_system_power` report processor use as a percentage. The figures were 100 times too high. A process that keeps one core busy now reads about 100, and `cpu_usage_pct` stays between 0 and 100.
+
 ## [0.12.0] - 2026-12-28
 
 ### Changed

@@ -552,13 +552,13 @@ mod tests {
 
     #[test]
     fn list_running_apps_returns_non_empty_list() {
-        let apps = list_running_apps();
+        let apps = list_running_apps().unwrap();
         assert!(!apps.is_empty(), "expected at least one running process");
     }
 
     #[test]
     fn list_running_apps_all_have_name_and_pid() {
-        for app in list_running_apps() {
+        for app in list_running_apps().unwrap() {
             assert!(app["name"].is_string(), "name must be string: {app}");
             assert!(app["pid"].is_number(), "pid must be number: {app}");
         }
@@ -566,7 +566,7 @@ mod tests {
 
     #[test]
     fn list_running_apps_is_sorted_by_name() {
-        let apps = list_running_apps();
+        let apps = list_running_apps().unwrap();
         let names: Vec<&str> = apps.iter().map(|a| a["name"].as_str().unwrap()).collect();
         let mut sorted = names.clone();
         sorted.sort_unstable();

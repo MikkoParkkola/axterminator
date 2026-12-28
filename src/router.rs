@@ -91,8 +91,7 @@ impl CDPConnection {
 
     /// Find the CDP debug port from process command line
     fn find_debug_port(pid: i32) -> Option<u16> {
-        let mut system = System::new_all();
-        system.refresh_all();
+        let system = System::new_all().ok()?;
 
         let process = system.process(sysinfo::Pid::from_u32(pid as u32))?;
 
@@ -574,8 +573,9 @@ pub fn detect_app_type(bundle_id: &str, pid: i32) -> AppType {
 
 /// Check if process has Chromium Helper (Electron indicator)
 fn has_chromium_helper(pid: i32) -> bool {
-    let mut system = System::new_all();
-    system.refresh_all();
+    let Ok(system) = System::new_all() else {
+        return false;
+    };
 
     for process in system.processes().values() {
         if let Some(parent_pid) = process.parent()
@@ -593,8 +593,9 @@ fn has_chromium_helper(pid: i32) -> bool {
 
 /// Check if app is a Catalyst app
 fn is_catalyst_app(pid: i32) -> bool {
-    let mut system = System::new_all();
-    system.refresh_all();
+    let Ok(system) = System::new_all() else {
+        return false;
+    };
 
     if let Some(process) = system.process(sysinfo::Pid::from_u32(pid as u32)) {
         // Catalyst apps run in a special compatibility layer
