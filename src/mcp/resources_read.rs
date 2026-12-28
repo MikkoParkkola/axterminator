@@ -721,7 +721,9 @@ fn build_node(
 fn list_running_apps() -> Vec<Value> {
     use sysinfo::System;
 
-    let mut sys = System::new();
+    let Ok(mut sys) = System::new() else {
+        return Vec::new();
+    };
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
 
     sys.processes()

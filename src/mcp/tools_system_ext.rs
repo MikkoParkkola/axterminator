@@ -57,8 +57,10 @@ pub(crate) fn call_extended_system_tool(name: &str, args: &Value, _mode: &str) -
 }
 
 fn handle_memory() -> ToolCallResult {
-    let mut sys = sysinfo::System::new_all();
-    sys.refresh_all();
+    let sys = match sysinfo::System::new_all() {
+        Ok(sys) => sys,
+        Err(e) => return ToolCallResult::error(format!("memory: {e}")),
+    };
     let total = sys.total_memory() as f64 / (1024.0 * 1024.0 * 1024.0);
     let used = sys.used_memory() as f64 / (1024.0 * 1024.0 * 1024.0);
     let pressure = memory_pressure();
@@ -114,12 +116,15 @@ fn handle_disk(args: &Value) -> ToolCallResult {
 }
 
 fn handle_network() -> ToolCallResult {
-    let nets = sysinfo::Networks::new_with_refreshed_list();
+    let nets = match sysinfo::Networks::new_with_refreshed_list() {
+        Ok(nets) => nets,
+        Err(e) => return ToolCallResult::error(format!("network: {e}")),
+    };
     let ifaces: Vec<Value> = nets
         .iter()
         .map(|(n, net)| {
             json!({
-                "name": n,
+                "name": n.to_string_lossy(),
                 "mac": net.mac_address().to_string(),
                 "ips": net.ip_networks().iter().map(|ip| ip.addr.to_string()).collect::<Vec<_>>(),
             })
@@ -154,11 +159,14 @@ fn handle_power() -> ToolCallResult {
         }
         (b, c, s)
     };
-    let mut sys = sysinfo::System::new_all();
-    sys.refresh_cpu_all();
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    sys.refresh_cpu_all();
-    let cpu = sys.global_cpu_usage() * 100.0;
+    let mut sys = match sysinfo::System::new() {
+        Ok(sys) => sys,
+        Err(e) => return ToolCallResult::error(format!("power: {e}")),
+    };
+    sys.refresh_cpu_usage();
+    std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+    sys.refresh_cpu_usage();
+    let cpu = sys.global_cpu_usage();
     let thermal = if let Ok(out) = Command::new("sysctl")
         .args(["-n", "machdep.xcpm.cpu_thermal_level"])
         .output()
@@ -178,7 +186,7 @@ fn handle_power() -> ToolCallResult {
             "power_source": src,
             "thermal_state": thermal,
             "cpu_usage_pct": (cpu * 10.0).round() / 10.0,
-            "uptime_secs": sysinfo::System::uptime(),
+            "uptime_secs": sysinfo::System::uptime().ok(),
         })
         .to_string(),
     )
@@ -214,4 +222,49 @@ fn handle_launchd(args: &Value) -> ToolCallResult {
         }
     }
     ToolCallResult::ok(json!({ "agents": agents, "total_count": agents.len() }).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[test]
+    fn cpu_figures_are_percentages() {
+        // One busy thread gives this process, and the Mac, something to measure.
+        let stop = AtomicBool::new(false);
+        let (process, whole_mac) = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                // The limit ends the test when a check above `stop` fails.
+                let start = std::time::Instant::now();
+                while !stop.load(Ordering::Relaxed) && start.elapsed().as_secs() < 30 {
+                    std::hint::spin_loop();
+                }
+            });
+            let answer = |result: ToolCallResult| -> Value {
+                serde_json::from_str(result.text()).expect("tool answers with JSON")
+            };
+            let list = answer(crate::mcp::tools_system::call_system_tool(
+                "ax_process_list",
+                &json!({ "limit": 100_000 }),
+                "",
+            ));
+            let power = answer(handle_power());
+            stop.store(true, Ordering::Relaxed);
+            let own = list["processes"]
+                .as_array()
+                .expect("a list of processes")
+                .iter()
+                .find(|p| p["pid"] == std::process::id())
+                .expect("this process is in the list")["cpu_percent"]
+                .as_f64();
+            (own, power["cpu_usage_pct"].as_f64())
+        });
+        let cores = std::thread::available_parallelism().map_or(1, usize::from) as f64;
+
+        let process = process.expect("a number");
+        assert!(process > 1.0 && process <= 100.0 * cores * 1.1, "{process}");
+        let whole_mac = whole_mac.expect("a number");
+        assert!(whole_mac > 0.0 && whole_mac <= 100.0, "{whole_mac}");
+    }
 }

@@ -19,8 +19,9 @@ use serde_json::{Value, json};
 pub(crate) fn list_running_apps() -> Vec<serde_json::Value> {
     use sysinfo::System;
 
-    let mut sys = System::new_all();
-    sys.refresh_all();
+    let Ok(sys) = System::new_all() else {
+        return Vec::new();
+    };
 
     let mut apps: Vec<serde_json::Value> = sys
         .processes()
