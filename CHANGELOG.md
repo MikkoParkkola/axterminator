@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-28
+
 ### Changed
+- `ax_listen` uses the speech recognition Apple introduced in macOS 26. It asks for no Speech Recognition permission and downloads a missing language model by itself. macOS before 26, and languages it does not know, keep the older recogniser.
+- `ax_listen` answers with `transcript_error` when transcription fails. Before, the reason was only in the log.
+- The `axterminator` program built with `audio` starts on macOS 12.0 to 12.2 too. It required a framework that came with 12.3.
 - `ax_find_visual` works in every agent that can look at pictures. It returns a picture of the window, the window's position on screen and how to turn a place in the picture into a click. Before, agents without the MCP sampling feature got an error, and the others got the picture as text, twice, with a request whose positions were wrong on Retina displays. `screenshot_b64`, `screenshot_mime`, `sampling_available` and `sampling_request` are gone from the result.
 - `ax_screenshot`, `ax_camera_capture` and `ax_gesture_detect` return the picture as an image, so a model can see it. Before, it arrived as text: one Finder window was 577,709 characters. Scripts that read `base64_png`, `image_base64` or `frame_base64` from the JSON must read the `data` of the image block instead. The command line is unchanged. In the Rust library, `mcp::protocol::ContentItem` is now an enum with a text and an image form; `ToolCallResult::text()` reads the text.
 

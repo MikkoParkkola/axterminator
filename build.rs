@@ -69,6 +69,8 @@ fn main() {
         compile_sck_audio_objc();
         // Weak link: resolved at runtime, nil if framework absent.
         println!("cargo:rustc-link-lib=framework=ScreenCaptureKit");
+        println!("cargo:rustc-link-arg=-Wl,-weak_framework,ScreenCaptureKit");
+        compile_speech_analyzer();
     }
 }
 
@@ -88,6 +90,74 @@ fn compile_camera_objc() {
 
     // Tell Cargo to re-run this build script when the .m file changes.
     println!("cargo:rerun-if-changed=src/camera_objc.m");
+}
+
+/// Compile `src/speech_analyzer.swift` when the installed SDK knows `SpeechAnalyzer`
+/// (macOS 26). With an older SDK the build still works and keeps `SFSpeechRecognizer`.
+fn compile_speech_analyzer() {
+    println!("cargo:rustc-check-cfg=cfg(speech_analyzer)");
+    println!("cargo:rerun-if-changed=src/speech_analyzer.swift");
+
+    let out = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR");
+    let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("aarch64") => "arm64",
+        _ => "x86_64",
+    };
+    let run = |cmd: &str, args: &[&str]| {
+        std::process::Command::new(cmd)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
+    // The SDK rustc links with: SDKROOT when set, else the default one.
+    println!("cargo:rerun-if-env-changed=SDKROOT");
+    let sdk = std::env::var("SDKROOT")
+        .ok()
+        .filter(|sdk| std::path::Path::new(sdk).join("SDKSettings.json").is_file())
+        .or_else(|| run("xcrun", &["--sdk", "macosx", "--show-sdk-path"]))
+        .unwrap_or_default();
+    let interface = format!(
+        "{sdk}/System/Library/Frameworks/Speech.framework/Modules/Speech.swiftmodule/arm64e-apple-macos.swiftinterface"
+    );
+    if !std::fs::read_to_string(interface).is_ok_and(|s| s.contains("actor SpeechAnalyzer")) {
+        println!(
+            "cargo:warning=no macOS 26 SDK found: ax_listen will use the older speech recogniser"
+        );
+        return;
+    }
+
+    let status = std::process::Command::new("xcrun")
+        .args([
+            "swiftc",
+            "-emit-library",
+            "-static",
+            "-parse-as-library",
+            "-O",
+        ])
+        .args(["-module-name", "AxtSpeech", "-sdk", &sdk])
+        // Before macOS 26 the code returns at once, so it needs no old-runtime shims.
+        .args(["-runtime-compatibility-version", "none"])
+        .args(["-target", &format!("{arch}-apple-macos12.0")])
+        .args(["-module-cache-path", &format!("{out}/swift-modules")])
+        .args(["-o", &format!("{out}/libaxt_speech.a")])
+        .arg("src/speech_analyzer.swift")
+        .status()
+        .expect("cannot start swiftc");
+    assert!(
+        status.success(),
+        "src/speech_analyzer.swift does not compile"
+    );
+
+    println!("cargo:rustc-link-search=native={out}");
+    println!("cargo:rustc-link-lib=static=axt_speech");
+    // The Swift runtime has been part of macOS since 12. Cargo links for macOS 11, where
+    // the concurrency library is still looked up through the program's own search path.
+    println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
+    println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
+    println!("cargo:rustc-link-lib=framework=AVFoundation");
+    println!("cargo:rustc-cfg=speech_analyzer");
 }
 
 /// Compile `src/sck_audio_objc.m` into a static library that Cargo links.

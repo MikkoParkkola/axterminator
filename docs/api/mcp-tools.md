@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-AXTerminator v0.11.2 exposes 62 MCP tools with default features and 84 with
+AXTerminator v0.12.0 exposes 62 MCP tools with default features and 84 with
 `audio,camera,spaces,watch,context,docker,http-transport` enabled, plus 6
 resources, 4 resource templates and 10 guided prompts. Counts measured with
 `tools/list`, `resources/list` and `prompts/list` against the built binary.
@@ -140,7 +140,7 @@ interactive program (a REPL, `ssh`, an installer) over several turns.
 
 | Tool | Description | Annotations |
 |------|-------------|-------------|
-| `ax_listen` | Capture audio and transcribe via SFSpeechRecognizer (48kHz native) | readOnly |
+| `ax_listen` | Capture audio and transcribe on the Mac (48kHz native) | readOnly |
 | `ax_speak` | Text-to-speech via system, Kokoro, or Piper engines | action |
 | `ax_audio_voices` | List installed macOS speech voices | readOnly |
 | `ax_audio_devices` | List available audio input/output devices | readOnly |

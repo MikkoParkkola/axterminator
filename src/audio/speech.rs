@@ -1,4 +1,5 @@
-//! On-device speech recognition (`SFSpeechRecognizer`) and text-to-speech
+//! On-device speech recognition (`SpeechAnalyzer`, or `SFSpeechRecognizer`
+//! before macOS 26) and text-to-speech
 //! (`NSSpeechSynthesizer`).
 //!
 //! When the `parakeet` feature is enabled, [`transcribe`] accepts an optional
@@ -53,7 +54,7 @@ impl SpeechAuthStatus {
 ///
 /// | Variant      | Backend | Notes |
 /// |--------------|---------|-------|
-/// | `Apple`      | `SFSpeechRecognizer` | On-device, macOS built-in |
+/// | `Apple`      | `SpeechAnalyzer`, before macOS 26 `SFSpeechRecognizer` | On-device, macOS built-in |
 /// | `Parakeet`   | ONNX Runtime (Parakeet TDT 0.6B v3) | 25 European languages, requires model download |
 ///
 /// `Apple` is the default and always available when the `audio` feature is
@@ -62,7 +63,7 @@ impl SpeechAuthStatus {
 /// exhaustive `#[cfg]` gating.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AudioEngine {
-    /// Apple `SFSpeechRecognizer` — on-device, macOS built-in.
+    /// Apple's recogniser — on-device, macOS built-in.
     #[default]
     Apple,
     /// NVIDIA Parakeet TDT 0.6B v3 via ONNX Runtime.
@@ -197,7 +198,81 @@ pub struct TtsSpeakResult {
 pub fn transcribe(audio: &AudioData, language: Option<&str>) -> Result<String, AudioError> {
     let locale = language.unwrap_or("en-US");
     debug!(samples = audio.samples.len(), locale, "transcribing audio");
-    transcribe_with_sf_speech(audio, locale)
+    transcribe_with_speech_analyzer(audio, locale, speech_analyzer_secs(audio))
+        .unwrap_or_else(|| transcribe_with_sf_speech(audio, locale))
+}
+
+/// Longest wait for `SpeechAnalyzer`, a first model download included. Recording and
+/// waiting together stay below the 60 seconds after which many MCP clients give up.
+fn speech_analyzer_secs(audio: &AudioData) -> f64 {
+    (55.0 - audio.duration_ms() as f64 / 1000.0).max(20.0)
+}
+
+/// Transcribe with `SpeechAnalyzer`; `None` before macOS 26 or for a language
+/// it does not know.
+#[cfg(speech_analyzer)]
+fn transcribe_with_speech_analyzer(
+    audio: &AudioData,
+    locale: &str,
+    seconds: f64,
+) -> Option<Result<String, AudioError>> {
+    use std::ffi::{CStr, CString, c_char};
+    use std::os::unix::ffi::OsStrExt as _;
+
+    unsafe extern "C" {
+        fn axt_speech_transcribe(
+            path: *const c_char,
+            locale: *const c_char,
+            seconds: f64,
+            out: *mut *mut c_char,
+        ) -> i32;
+        fn axt_speech_free(text: *mut c_char);
+    }
+
+    let locale = CString::new(locale).ok()?;
+    let file = match write_temp_wav(&audio.to_wav_bytes()) {
+        Ok(file) => file,
+        Err(e) => {
+            return Some(Err(AudioError::Framework(format!(
+                "Temp file write failed: {e}"
+            ))));
+        }
+    };
+    let path = CString::new(file.path().as_os_str().as_bytes()).ok()?;
+    let mut out = std::ptr::null_mut();
+    // SAFETY: both strings are NUL-terminated and outlive the call, which copies
+    // them; `out` is written only before the call returns.
+    let code = unsafe { axt_speech_transcribe(path.as_ptr(), locale.as_ptr(), seconds, &mut out) };
+    let text = if out.is_null() {
+        String::new()
+    } else {
+        // SAFETY: a non-null `out` is a C string from the call above, freed once.
+        unsafe {
+            let text = CStr::from_ptr(out).to_string_lossy().into_owned();
+            axt_speech_free(out);
+            text
+        }
+    };
+    speech_analyzer_result(code, text)
+}
+
+#[cfg(not(speech_analyzer))]
+fn transcribe_with_speech_analyzer(
+    _audio: &AudioData,
+    _locale: &str,
+    _seconds: f64,
+) -> Option<Result<String, AudioError>> {
+    None
+}
+
+/// Codes from `src/speech_analyzer.swift`: 0 text, 1 not supported, else a reason.
+#[cfg(any(speech_analyzer, test))]
+fn speech_analyzer_result(code: i32, text: String) -> Option<Result<String, AudioError>> {
+    match code {
+        0 => Some(Ok(text.trim().to_string())),
+        1 => None,
+        _ => Some(Err(AudioError::Transcription(text))),
+    }
 }
 
 /// Transcribe audio using the selected [`AudioEngine`].
@@ -937,6 +1012,69 @@ mod tests {
         assert_eq!(TtsEngine::System.as_str(), "system");
         assert_eq!(TtsEngine::Kokoro.as_str(), "kokoro");
         assert_eq!(TtsEngine::Piper.as_str(), "piper");
+    }
+
+    // -----------------------------------------------------------------------
+    // SpeechAnalyzer
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn speech_analyzer_falls_back_only_when_not_supported() {
+        assert!(matches!(speech_analyzer_result(0, " Hi. ".into()), Some(Ok(t)) if t == "Hi."));
+        assert!(speech_analyzer_result(1, String::new()).is_none());
+        assert!(
+            matches!(speech_analyzer_result(2, "no".into()), Some(Err(AudioError::Transcription(t))) if t == "no")
+        );
+    }
+
+    #[test]
+    fn recording_and_waiting_fit_in_a_client_limit() {
+        for recorded in [1.0, 5.0, 30.0] {
+            let total = f64::from(recorded) + speech_analyzer_secs(&AudioData::silent(recorded));
+            assert!(total <= 56.0, "{total}");
+        }
+    }
+
+    #[cfg(speech_analyzer)]
+    #[test]
+    fn a_late_speech_result_is_dropped_safely() {
+        let audio = AudioData::silent(1.0);
+        for _ in 0..20 {
+            // No time at all: the call returns while the task still runs.
+            match transcribe_with_speech_analyzer(&audio, "en-US", 0.0) {
+                None => return, // macOS before 26
+                Some(result) => assert!(result.is_err(), "{result:?}"),
+            }
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+
+    /// Reads a WAV file of 16 kHz mono floats: `AXT_SPEECH_WAV=x.wav AXT_SPEECH_LANG=fi-FI AXT_SPEECH_TEXT=hei cargo test live_speech -- --ignored --nocapture`
+    #[cfg(speech_analyzer)]
+    #[test]
+    #[ignore = "needs macOS 26 and a speech model"]
+    fn live_speech_analyzer_reads_a_file() {
+        let bytes = std::fs::read(std::env::var("AXT_SPEECH_WAV").unwrap()).unwrap();
+        let (floats, _) = bytes[bytes.len() % 4..].as_chunks::<4>();
+        let samples = floats
+            .iter()
+            .skip(20)
+            .map(|b| f32::from_le_bytes(*b))
+            .collect();
+        let audio = AudioData {
+            duration_secs: 0.0,
+            samples,
+            sample_rate: 16_000,
+            channels: 1,
+        };
+        let lang = std::env::var("AXT_SPEECH_LANG").unwrap();
+        let text = transcribe_with_speech_analyzer(&audio, &lang, 45.0)
+            .unwrap()
+            .unwrap();
+        assert!(
+            text.contains(&std::env::var("AXT_SPEECH_TEXT").unwrap()),
+            "{text}"
+        );
     }
 
     // -----------------------------------------------------------------------

@@ -50,11 +50,16 @@ fn tool_ax_listen() -> Tool {
             - `\"system\"` — system audio output loopback (macOS 14+: no Screen Recording needed)\n\
             \n\
             Transcription engines (requires `transcribe: true`):\n\
-            - `\"apple\"` — Apple SFSpeechRecognizer (default, macOS 13+, any language)\n\
+            - `\"apple\"` — Apple's speech recognition (default). The first use of a \
+              language downloads its model from Apple. Before macOS 26, or for a language the \
+              current recogniser lacks, macOS asks for the Speech Recognition permission\n\
             - `\"parakeet\"` — NVIDIA Parakeet TDT 0.6B v3 (25 European languages, \
               ONNX Runtime, requires model download — see `~/.axterminator/models/`)\n\
             \n\
-            Duration is capped at 30 seconds. The call returns within `duration + 1s`.\n\
+            Duration is capped at 30 seconds. The call returns within `duration + 1s`; \
+            with `transcribe` it can take up to a minute while a language model downloads, and \
+            longer while macOS waits for an answer to the permission question. When transcription \
+            fails, `transcript_error` says why and the audio is still returned.\n\
             \n\
             For long captures, set `max_chunk_secs` to split audio into smaller segments \
             (reduces peak MCP payload size). A 30s capture at 16kHz mono = ~960KB WAV → \
@@ -93,7 +98,7 @@ fn tool_ax_listen() -> Tool {
                     "type": "string",
                     "enum": ["apple", "parakeet"],
                     "description": "Transcription engine (default \"apple\"). \
-                        \"apple\" uses SFSpeechRecognizer (on-device, macOS 13+). \
+                        \"apple\" uses the speech recognition built into macOS (on-device). \
                         \"parakeet\" uses NVIDIA Parakeet TDT 0.6B v3 via ONNX Runtime \
                         (25 European languages, auto language detection — model download \
                         required: huggingface-cli download istupakov/parakeet-tdt-0.6b-v3-onnx \
@@ -271,10 +276,10 @@ pub(crate) fn handle_ax_listen(args: &Value) -> ToolCallResult {
 
     let transcript = if do_transcribe {
         match crate::audio::transcribe_with_engine(&audio_data, language, engine) {
-            Ok(t) => Some(t),
+            Ok(t) => Some(Ok(t)),
             Err(e) => {
                 tracing::warn!(error = %e, "transcription failed — returning audio without transcript");
-                None
+                Some(Err(e.to_string()))
             }
         }
     } else {
@@ -313,12 +318,26 @@ pub(crate) fn handle_ax_listen(args: &Value) -> ToolCallResult {
         })
     };
 
-    if let Some(t) = transcript {
-        payload["transcript"] = serde_json::Value::String(t);
-        payload["engine_used"] = serde_json::Value::String(engine.as_str().to_string());
-    }
+    add_transcript(&mut payload, transcript, engine);
 
     ToolCallResult::ok(payload.to_string())
+}
+
+/// Put the transcript, or the reason there is none, into the `ax_listen` answer.
+#[cfg(feature = "audio")]
+fn add_transcript(
+    payload: &mut Value,
+    transcript: Option<Result<String, String>>,
+    engine: crate::audio::AudioEngine,
+) {
+    match transcript {
+        Some(Ok(text)) => {
+            payload["transcript"] = json!(text);
+            payload["engine_used"] = json!(engine.as_str());
+        }
+        Some(Err(reason)) => payload["transcript_error"] = json!(reason),
+        None => {}
+    }
 }
 
 /// Handle `ax_speak` — text-to-speech via NSSpeechSynthesizer.
@@ -407,6 +426,25 @@ pub(crate) fn handle_ax_audio_devices() -> ToolCallResult {
 #[cfg(all(test, feature = "audio"))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_transcription_tells_the_caller_why() {
+        let apple = crate::audio::AudioEngine::Apple;
+        let mut answer = json!({"captured": true});
+        add_transcript(&mut answer, Some(Err("no model".into())), apple);
+        assert_eq!(
+            answer,
+            json!({"captured": true, "transcript_error": "no model"})
+        );
+
+        let mut answer = json!({});
+        add_transcript(&mut answer, Some(Ok("Hi.".into())), apple);
+        assert_eq!(answer, json!({"transcript": "Hi.", "engine_used": "apple"}));
+
+        let mut answer = json!({});
+        add_transcript(&mut answer, None, apple);
+        assert_eq!(answer, json!({}));
+    }
 
     #[test]
     fn audio_tools_returns_four_tools() {
