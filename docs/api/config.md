@@ -15,6 +15,7 @@ v0.7.0.
 | `AXTERMINATOR_HTTP_TOKEN` | Bearer token for the HTTP transport (same as `--token`; needs the `http-transport` feature) | random token generated at startup and printed to stderr |
 | `AXTERMINATOR_LLM_ENDPOINT` | Optional endpoint that re-ranks the top structural candidates during semantic find | unset, structural score used directly |
 | `AXTERMINATOR_SHERPA_ONNX_TTS` | Path or name of the sherpa-onnx offline TTS binary (needs the `enhanced-tts` feature) | `sherpa-onnx-offline-tts` |
+| `AXTERMINATOR_NO_TELEMETRY` | Set to `1` to switch off the [daily usage count](https://github.com/MikkoParkkola/axterminator#faq). `NO_TELEMETRY` and `DO_NOT_TRACK` do the same | unset, one message a day while the server runs |
 
 ## Security Modes
 

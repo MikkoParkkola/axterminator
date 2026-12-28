@@ -227,6 +227,16 @@ Yes. Add `axterminator mcp install --client codex` (or `--client claude-code`, e
 - **Sales ops:** CRM entry, proposal generation across native apps, screen scraping structured data from dense UIs
 - **Event coordinators:** spreadsheet-to-calendar sync, venue research across multiple apps, confirmation email drafts — reliable because it reads labels semantically, not by pixel position
 
+**Does it send anything home?**
+
+One small message a day to `telemetry.revaluator.ai`, this project's own receiver on Cloudflare, only while `axterminator mcp serve` runs. It lets us count active installs:
+
+```json
+{"project":"axterminator","event":"heartbeat","version":"<version>","runtime":"macos/aarch64","install_id":"<32 random characters>"}
+```
+
+It never holds app names, screen content, or which tools were used. The id is random, belongs to no account, and stays the same in `~/.axterminator/telemetry/usage-count`, so days from one install can be linked. The receiver also stores the city and country of the connection, but not the IP address. Set `AXTERMINATOR_NO_TELEMETRY=1`, `NO_TELEMETRY=1` or `DO_NOT_TRACK=1` to switch it off. If the message can't be sent, nothing else changes.
+
 ## Known Limitations
 
 | Operation | Background? | Notes |

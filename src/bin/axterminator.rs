@@ -17,6 +17,9 @@
 
 #![allow(clippy::pedantic)]
 
+#[path = "axterminator/usage_count.rs"]
+mod usage_count;
+
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -670,6 +673,8 @@ fn dispatch_mcp_serve(
     bind: &str,
     localhost_only: bool,
 ) -> Result<()> {
+    usage_count::start();
+
     let want_http = http.is_some();
     // Default to stdio when no --http; also use stdio when both flags present.
     // The `want_stdio` binding is consumed only inside the http-transport block;
