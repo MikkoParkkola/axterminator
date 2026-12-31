@@ -124,6 +124,7 @@ pub(super) struct Server {
 
 impl Server {
     pub(super) fn new() -> Self {
+        crate::person::enforce();
         Self {
             registry: Arc::new(AppRegistry::default()),
             phase: Phase::Uninitialized,

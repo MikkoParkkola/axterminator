@@ -175,6 +175,7 @@ impl AXElement {
     /// falls back transparently to a coordinate-based CGEvent click at the
     /// element's center.
     fn perform_click_native(&self, mode: ActionMode) -> AXResult<()> {
+        self.check_person()?;
         let press_result = match mode {
             ActionMode::Background => perform_action(self.element, actions::AX_PRESS),
             ActionMode::Focus => {
@@ -190,6 +191,12 @@ impl AXElement {
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// Finding the element takes time, in which a person may have come back.
+    fn check_person(&self) -> AXResult<()> {
+        let pid = accessibility::get_element_pid(self.element).ok();
+        crate::person::check(pid).map_err(AXError::ActionFailed)
     }
 
     /// Click at the element's center via CGEvent (coordinate-based).
@@ -218,18 +225,21 @@ impl AXElement {
             CGMouseButton::Left,
         )
         .map_err(|()| AXError::ActionFailed("Failed to create mouse down event".into()))?;
-        down.post(CGEventTapLocation::HID);
+        // The click was allowed for a background app; this moves the shared pointer.
+        crate::person::check(None).map_err(AXError::ActionFailed)?;
+        down.post(CGEventTapLocation::Session);
 
         let up =
             CGEvent::new_mouse_event(source, CGEventType::LeftMouseUp, point, CGMouseButton::Left)
                 .map_err(|()| AXError::ActionFailed("Failed to create mouse up event".into()))?;
-        up.post(CGEventTapLocation::HID);
+        up.post(CGEventTapLocation::Session);
 
         Ok(())
     }
 
     /// Perform show menu action (right-click)
     fn perform_show_menu(&self, mode: ActionMode) -> AXResult<()> {
+        self.check_person()?;
         if mode == ActionMode::Focus {
             self.bring_to_focus_internal()?;
         }
@@ -251,7 +261,10 @@ impl AXElement {
             .map_err(|()| AXError::ActionFailed("Failed to create event source".into()))?;
 
         // Type each character directly to the target PID
-        for ch in text.chars() {
+        for (typed, ch) in text.chars().enumerate() {
+            crate::person::check(Some(pid)).map_err(|e| {
+                AXError::ActionFailed(format!("{e} Characters typed so far: {typed}."))
+            })?;
             self.type_character_to_pid(ch, &source, pid)?;
         }
 
@@ -301,11 +314,15 @@ impl AXElement {
 
     /// Set the element's value directly
     fn perform_set_value(&self, value: &str) -> AXResult<()> {
+        self.check_person()?;
         accessibility::set_string_attribute_value(self.element, attributes::AX_VALUE, value)
     }
 
     /// Bring the element to focus (internal version returning `AXResult`)
     fn bring_to_focus_internal(&self) -> AXResult<()> {
+        // The window may rise over the one the person looks at.
+        crate::person::check(None).map_err(AXError::ActionFailed)?;
+
         // Set AXFocused attribute to true
         accessibility::set_bool_attribute_value(self.element, attributes::AX_FOCUSED, true)?;
 

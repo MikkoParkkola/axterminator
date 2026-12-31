@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-AXTerminator v0.12.1 exposes 62 MCP tools with default features and 84 with
+AXTerminator v0.13.0 exposes 62 MCP tools with default features and 84 with
 `audio,camera,spaces,watch,context,docker,http-transport` enabled, plus 6
 resources, 4 resource templates and 10 guided prompts. Counts measured with
 `tools/list`, `resources/list` and `prompts/list` against the built binary.
@@ -257,5 +257,6 @@ state and is not idempotent, but is not marked destructive.
 - Stdio transport has no authentication: whatever launches the server can call every tool.
 - HTTP transport (`http-transport` feature) binds `127.0.0.1` by default and uses a bearer token. Without `--token` a random one is generated and printed to stderr; `--localhost-only` skips authentication and is refused on a non-loopback bind.
 - `AXTERMINATOR_SECURITY_MODE=safe` blocks the scripting tools, `sandboxed` allows read-only tools only. Both are described in [Configuration](config.md#security-modes).
-- Every mutating tool call is appended to `~/.local/share/axterminator/audit.jsonl`.
+- While a person uses the mouse or keyboard, a call that would act in the app they are using, move the pointer, change the front app, write the clipboard or start a script answers with an error whose text is JSON: `{"paused": true, "retry_after_secs": 3, "error": "paused by user: …"}`. Typing that is interrupted says how many characters were typed.
+- Every mutating tool call that runs is appended to `~/.local/share/axterminator/audit.jsonl`.
 - Structured MCP logging with progress notifications.

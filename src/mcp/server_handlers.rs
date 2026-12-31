@@ -18,9 +18,10 @@ use crate::mcp::protocol::{
     ResourceSubscribeParams, ResourceSubscribeResult, ResourceUnsubscribeParams,
     ResourcesCapability, RpcError, SamplingCapability, ServerCapabilities, ServerInfo,
     TaskCancelParams, TaskCancelResult, TaskInfo, TaskResultParams, TaskResultResponse,
-    TasksCapability, TasksListResult, ToolCallParams, ToolListResult, ToolsCapability, task_status,
+    TasksCapability, TasksListResult, ToolCallParams, ToolCallResult, ToolListResult,
+    ToolsCapability, task_status,
 };
-use crate::mcp::security::SecurityMode;
+use crate::mcp::security::{SecurityMode, audit_to};
 use crate::mcp::tools::call_tool;
 
 use super::server::{Phase, Server, TaskEntry, next_task_id};
@@ -190,6 +191,8 @@ impl Server {
         let registry = Arc::clone(&self.registry);
         let workflows = Arc::clone(&self.workflows);
         let subscriptions = Arc::clone(&self.subscriptions);
+        let audit = Arc::clone(&self.security.audit);
+        let refusal = self.refuse(tool_name, &args);
         let name = tool_name.to_owned();
 
         std::thread::spawn(move || {
@@ -197,14 +200,21 @@ impl Server {
             // suppressed (dev/null sink) because the stdio loop is single-
             // threaded. Progress notifications require Phase 6 (SSE transport).
             let mut sink = std::io::sink();
-            let tool_result = execute_tool_background(
-                &name,
-                &args,
-                &registry,
-                &workflows,
-                &subscriptions,
-                &mut sink,
-            );
+            // A person may have come back before this thread started.
+            let refusal = refusal.or_else(|| crate::person::refusal(&name, &args, &registry));
+            let tool_result = refusal.unwrap_or_else(|| {
+                let result = crate::person::mark(execute_tool_background(
+                    &name,
+                    &args,
+                    &registry,
+                    &workflows,
+                    &subscriptions,
+                    &mut sink,
+                ));
+                let outcome = if result.is_error { "error" } else { "ok" };
+                audit_to(&audit, &name, &args, outcome);
+                result
+            });
 
             let (final_status, message) = if tool_result.is_error {
                 (task_status::FAILED, "Tool returned an error".to_owned())
@@ -522,31 +532,17 @@ impl Server {
     // Tool dispatch helper
     // -----------------------------------------------------------------------
 
-    /// Dispatch a tool call with §13 security gates applied.
-    ///
-    /// Gate order:
-    /// 1. Rate limit — returns error code –32000 when exceeded.
-    /// 2. Security mode — blocks tools not permitted in the active mode.
-    /// 3. Execute the tool.
-    /// 4. Audit log — appends a record for every mutating tool call.
-    ///
-    /// After any state-changing tool succeeds, the server also checks its
-    /// subscription set and emits `notifications/resources/updated` for every
-    /// subscribed URI that the tool may have affected.
-    fn dispatch_tool<W: Write>(
-        &self,
-        name: &str,
-        args: &Value,
-        out: &mut W,
-    ) -> crate::mcp::protocol::ToolCallResult {
+    /// The gates every tool call passes, as a plain call or as a task. Returns
+    /// the answer when the call may not run.
+    fn refuse(&self, name: &str, args: &Value) -> Option<ToolCallResult> {
         // Gate 1 — rate limit.
         if let Err(msg) = self.security.check_rate_limit() {
-            return crate::mcp::protocol::ToolCallResult::error(msg);
+            return Some(ToolCallResult::error(msg));
         }
 
         // Gate 2 — security mode.
         if let Err(msg) = self.security.check_tool_allowed(name) {
-            return crate::mcp::protocol::ToolCallResult::error(msg);
+            return Some(ToolCallResult::error(msg));
         }
 
         // Gate 3 — app policy (applies to ax_connect only; the app_id is
@@ -555,15 +551,36 @@ impl Server {
             && let Some(app_id) = args.get("app").and_then(Value::as_str)
             && let Err(msg) = self.security.check_app_allowed(app_id)
         {
-            return crate::mcp::protocol::ToolCallResult::error(msg);
+            return Some(ToolCallResult::error(msg));
         }
         if name == "ax_click_at" && !self.security.app_policy_is_permissive() {
-            return crate::mcp::protocol::ToolCallResult::error(
+            return Some(ToolCallResult::error(
                 "Tool 'ax_click_at' is blocked while an app allow/deny policy is configured \
                  because coordinate clicks cannot be scoped to an allowed app",
-            );
+            ));
         }
 
+        // Gate 4 — the person at the Mac.
+        crate::person::refusal(name, args, &self.registry)
+    }
+
+    /// Dispatch a tool call with §13 security gates applied.
+    ///
+    /// Gate order:
+    /// 1. Rate limit.
+    /// 2. Security mode — blocks tools not permitted in the active mode.
+    /// 3. App policy.
+    /// 4. The person at the Mac — acting where they work waits.
+    /// 5. Execute the tool.
+    /// 6. Audit log — appends a record for every mutating tool call.
+    ///
+    /// After any state-changing tool succeeds, the server also checks its
+    /// subscription set and emits `notifications/resources/updated` for every
+    /// subscribed URI that the tool may have affected.
+    fn dispatch_tool<W: Write>(&self, name: &str, args: &Value, out: &mut W) -> ToolCallResult {
+        if let Some(refusal) = self.refuse(name, args) {
+            return refusal;
+        }
         // Watch and workflow tools return before `call_tool`.
         // Ask here so those routes still raise the Accessibility prompt.
         // `call_tool` asks again for every other tool. One 30s slot means one prompt.
@@ -594,8 +611,9 @@ impl Server {
             }
             r
         };
+        let result = crate::person::mark(result);
 
-        // Gate 4 — audit log.
+        // Audit log.
         let outcome = if result.is_error { "error" } else { "ok" };
         self.security.audit_tool_call(name, args, outcome);
 
@@ -624,11 +642,7 @@ impl Server {
 
     /// Try to dispatch a watch tool by name; returns `None` for non-watch tools.
     #[cfg(feature = "watch")]
-    fn call_watch_tool(
-        &self,
-        name: &str,
-        args: &Value,
-    ) -> Option<crate::mcp::protocol::ToolCallResult> {
+    fn call_watch_tool(&self, name: &str, args: &Value) -> Option<ToolCallResult> {
         use crate::mcp::tools_watch::{
             handle_ax_watch_start, handle_ax_watch_status, handle_ax_watch_stop,
         };
@@ -708,7 +722,7 @@ fn execute_tool_background<W: Write>(
     >,
     subscriptions: &std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
     out: &mut W,
-) -> crate::mcp::protocol::ToolCallResult {
+) -> ToolCallResult {
     // Workflow tools return before `call_tool`. Ask first so a background
     // workflow still raises the Accessibility prompt. The 30s slot keeps it one.
     let _ = crate::prompt_for_accessibility();
@@ -792,6 +806,7 @@ Key rules:\n\
 - ax_click auto-falls-back to coordinate clicks when AXPress unsupported\n\
 - ax_set_value for instant text, ax_type for keystroke simulation (needs focus)\n\
 - ax_find includes semantic fallback — fuzzy matches when exact match fails\n\
+- \"paused\": true means the person is using that app — wait retry_after_secs or work in another app\n\
 \n\
 Advanced tools:\n\
 - ax_query: natural language UI questions\n\
@@ -825,6 +840,45 @@ mod tests {
     use crate::mcp::security::AppPolicy;
 
     use super::*;
+
+    /// The answer of a call sent as a task, once its thread has finished.
+    fn task_answer(server: &Server, tool: &str, args: Value) -> ToolCallResult {
+        server.dispatch_as_task(RequestId::Number(1), tool, args);
+        for _ in 0..500 {
+            let store = server.tasks.lock().unwrap();
+            if let Some(result) = store.values().find_map(|t| t.result.clone()) {
+                return result;
+            }
+            drop(store);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the task never finished");
+    }
+
+    #[test]
+    fn a_task_passes_the_same_gates_as_a_plain_call() {
+        let mut server = Server::new();
+        server.security.mode = SecurityMode::Safe;
+        let answer = task_answer(&server, "ax_exec", json!({"command": "true"}));
+        assert!(answer.is_error);
+        assert!(
+            answer.text().contains("blocked in safe mode"),
+            "{}",
+            answer.text()
+        );
+    }
+
+    #[test]
+    fn a_person_at_the_mac_pauses_plain_calls_and_tasks() {
+        crate::person::pretend_person_in(|_| true);
+        let mut server = Server::new();
+        server.security.mode = SecurityMode::Normal;
+        let args = json!({"command": "true"});
+        let plain = server.dispatch_tool("ax_exec", &args, &mut Vec::new());
+        assert!(plain.text().contains("\"paused\":true"), "{}", plain.text());
+        let task = task_answer(&server, "ax_exec", args);
+        assert!(task.text().contains("\"paused\":true"), "{}", task.text());
+    }
 
     #[test]
     fn coordinate_click_is_blocked_when_app_policy_is_configured() {

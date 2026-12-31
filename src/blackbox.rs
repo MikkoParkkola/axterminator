@@ -244,6 +244,10 @@ impl BlackboxTester {
 
     fn execute_steps(&self, case: &TestCase, result: &mut TestResult) {
         for step in &case.steps {
+            if let Err(e) = crate::person::check(None) {
+                result.fail(e);
+                return;
+            }
             let ok = match step {
                 TestStep::Launch { app } => self.step_launch(app, result),
                 TestStep::FindAndClick { query } => self.step_find_and_click(query, result),

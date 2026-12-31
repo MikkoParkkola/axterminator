@@ -607,7 +607,8 @@ pub(crate) fn parse_action_mode(mode: &str) -> crate::ActionMode {
     }
 }
 
-/// Perform a coordinate click via `CGEvent` posted to the HID event tap.
+/// Perform a coordinate click via `CGEvent` posted at the session level, which leaves the
+/// hardware input clock to the person (see `person.rs`).
 ///
 /// # Safety
 /// Calls macOS Core Graphics APIs. The coordinates must be within display bounds.
@@ -622,13 +623,14 @@ pub(crate) fn click_at_coordinates(x: i32, y: i32, click_type: &str) -> Result<(
     let point = CGPoint::new(f64::from(x), f64::from(y));
 
     let post_click = |down_type: CGEventType, up_type: CGEventType, btn: CGMouseButton| {
+        crate::person::check(None)?;
         let down = CGEvent::new_mouse_event(source.clone(), down_type, point, btn)
             .map_err(|()| "Failed to create mouse event".to_string())?;
-        down.post(core_graphics::event::CGEventTapLocation::HID);
+        down.post(core_graphics::event::CGEventTapLocation::Session);
 
         let up = CGEvent::new_mouse_event(source.clone(), up_type, point, btn)
             .map_err(|()| "Failed to create mouse event".to_string())?;
-        up.post(core_graphics::event::CGEventTapLocation::HID);
+        up.post(core_graphics::event::CGEventTapLocation::Session);
         Ok::<(), String>(())
     };
 
@@ -649,7 +651,8 @@ pub(crate) fn click_at_coordinates(x: i32, y: i32, click_type: &str) -> Result<(
                 CGEventType::LeftMouseDown,
                 CGEventType::LeftMouseUp,
                 CGMouseButton::Left,
-            )?;
+            )
+            .map_err(|e| format!("{e} The first of the two clicks was made."))?;
         }
         _ => post_click(
             CGEventType::LeftMouseDown,

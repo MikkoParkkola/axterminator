@@ -50,6 +50,7 @@ pub mod instruction_sources;
 pub mod intent;
 pub mod intent_matching;
 pub mod persistent_refs;
+mod person;
 pub mod recording;
 mod router;
 pub mod scene;
