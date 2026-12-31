@@ -203,9 +203,6 @@ impl AXElement {
     ///
     /// Used as an automatic fallback when `AXPress` is unsupported by the element.
     fn click_at_center(&self) -> AXResult<()> {
-        // The click was allowed for a background app; this moves the shared pointer.
-        crate::person::check(None).map_err(AXError::ActionFailed)?;
-
         use core_graphics::event::{CGEvent, CGEventTapLocation, CGEventType, CGMouseButton};
         use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
         use core_graphics::geometry::CGPoint;
@@ -228,6 +225,8 @@ impl AXElement {
             CGMouseButton::Left,
         )
         .map_err(|()| AXError::ActionFailed("Failed to create mouse down event".into()))?;
+        // The click was allowed for a background app; this moves the shared pointer.
+        crate::person::check(None).map_err(AXError::ActionFailed)?;
         down.post(CGEventTapLocation::Session);
 
         let up =
@@ -321,6 +320,9 @@ impl AXElement {
 
     /// Bring the element to focus (internal version returning `AXResult`)
     fn bring_to_focus_internal(&self) -> AXResult<()> {
+        // The window may rise over the one the person looks at.
+        crate::person::check(None).map_err(AXError::ActionFailed)?;
+
         // Set AXFocused attribute to true
         accessibility::set_bool_attribute_value(self.element, attributes::AX_FOCUSED, true)?;
 

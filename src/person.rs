@@ -6,6 +6,8 @@
 //! through System Events (`ax_undo`, a script) and events other programs post
 //! at the HID level do move it, and then count as a person: the safe error.
 
+use std::sync::OnceLock;
+
 use core_foundation::base::{CFType, TCFType};
 use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
 use core_foundation::number::CFNumber;
@@ -180,9 +182,16 @@ fn in_use(pid: i32) -> bool {
 /// The process that receives the keyboard. `NSWorkspace` would answer with an
 /// old value here, because this process runs no main run loop.
 fn keyboard_app() -> Option<i32> {
-    // The system-wide element is one object per process; releasing it from
-    // several threads corrupts its count, so it is kept.
-    let system = accessibility::create_system_wide_element().ok()?;
+    // Kept for the life of the process: releasing it from several threads
+    // corrupts its count. An address, because the pointer is not `Sync`.
+    static SYSTEM: OnceLock<usize> = OnceLock::new();
+    let system = match SYSTEM.get() {
+        Some(kept) => *kept,
+        None => {
+            let created = accessibility::create_system_wide_element().ok()?;
+            *SYSTEM.get_or_init(|| created as usize)
+        }
+    } as accessibility::AXUIElementRef;
     let app = accessibility::get_attribute(system, "AXFocusedApplication").ok()?;
     let pid = accessibility::get_element_pid(app as accessibility::AXUIElementRef).ok();
     accessibility::release_cf(app);

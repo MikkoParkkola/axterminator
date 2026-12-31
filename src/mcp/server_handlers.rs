@@ -200,6 +200,8 @@ impl Server {
             // suppressed (dev/null sink) because the stdio loop is single-
             // threaded. Progress notifications require Phase 6 (SSE transport).
             let mut sink = std::io::sink();
+            // A person may have come back before this thread started.
+            let refusal = refusal.or_else(|| crate::person::refusal(&name, &args, &registry));
             let tool_result = refusal.unwrap_or_else(|| {
                 let result = crate::person::mark(execute_tool_background(
                     &name,
@@ -565,7 +567,7 @@ impl Server {
     /// Dispatch a tool call with §13 security gates applied.
     ///
     /// Gate order:
-    /// 1. Rate limit — returns error code –32000 when exceeded.
+    /// 1. Rate limit.
     /// 2. Security mode — blocks tools not permitted in the active mode.
     /// 3. App policy.
     /// 4. The person at the Mac — acting where they work waits.
