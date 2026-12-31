@@ -130,7 +130,9 @@ impl AXElement {
     pub fn double_click_native(&self, mode: ActionMode) -> AXResult<()> {
         self.perform_click_native(mode)?;
         std::thread::sleep(Duration::from_millis(50));
-        self.perform_click_native(mode)
+        self.perform_click_native(mode).map_err(|e| {
+            AXError::ActionFailed(format!("{e} The first of the two clicks was made."))
+        })
     }
 
     /// Right-click — returns `AXResult`.
@@ -225,13 +227,12 @@ impl AXElement {
             CGMouseButton::Left,
         )
         .map_err(|()| AXError::ActionFailed("Failed to create mouse down event".into()))?;
-        // The click was allowed for a background app; this moves the shared pointer.
-        crate::person::check(None).map_err(AXError::ActionFailed)?;
-        down.post(CGEventTapLocation::Session);
-
         let up =
             CGEvent::new_mouse_event(source, CGEventType::LeftMouseUp, point, CGMouseButton::Left)
                 .map_err(|()| AXError::ActionFailed("Failed to create mouse up event".into()))?;
+        // The click was allowed for a background app; this moves the shared pointer.
+        crate::person::check(None).map_err(AXError::ActionFailed)?;
+        down.post(CGEventTapLocation::Session);
         up.post(CGEventTapLocation::Session);
 
         Ok(())

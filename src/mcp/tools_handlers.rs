@@ -626,10 +626,9 @@ pub(crate) fn click_at_coordinates(x: i32, y: i32, click_type: &str) -> Result<(
         crate::person::check(None)?;
         let down = CGEvent::new_mouse_event(source.clone(), down_type, point, btn)
             .map_err(|()| "Failed to create mouse event".to_string())?;
-        down.post(core_graphics::event::CGEventTapLocation::Session);
-
         let up = CGEvent::new_mouse_event(source.clone(), up_type, point, btn)
             .map_err(|()| "Failed to create mouse event".to_string())?;
+        down.post(core_graphics::event::CGEventTapLocation::Session);
         up.post(core_graphics::event::CGEventTapLocation::Session);
         Ok::<(), String>(())
     };
