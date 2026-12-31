@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- The person at the Mac wins. While you use the mouse or keyboard, an agent cannot act in the app you are using, move the pointer, change which app is in front, overwrite the clipboard or run a script. It can go on in other apps, and it can always read. It may act again once the mouse and keyboard have rested for 3 seconds. The refused call answers `"paused": true` with `retry_after_secs`. Nothing to switch on. Commands you type yourself, such as `axterminator click`, are not affected.
+- The person at the Mac wins. While you use the mouse or keyboard, an agent cannot act in the app you are using, move the pointer, change which app is in front, overwrite the clipboard or start a script. It can go on in other apps, and it can always read. It may act again once the mouse and keyboard have rested for 3 seconds. The refused call answers `"paused": true` with `retry_after_secs`. Nothing to switch on. Commands you type yourself, such as `axterminator click`, are not affected.
 
 ### Security
 - A tool call sent as a background task (`_meta.task`) passes the same checks as any other call. It used to skip safe mode, sandboxed mode, the app allow and deny lists, the rate limit and the audit log.

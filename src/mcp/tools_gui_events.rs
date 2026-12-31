@@ -233,6 +233,7 @@ pub(super) fn post_drag_event(from: (f64, f64), to: (f64, f64)) -> Result<(), St
     use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
     use core_graphics::geometry::CGPoint;
 
+    crate::person::check(None)?;
     let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;
 

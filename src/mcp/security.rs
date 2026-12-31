@@ -356,7 +356,9 @@ impl AuditLog {
         let ts = utc_timestamp();
         // Compact JSON — one line per record.
         let line = format!(
-            "{{\"ts\":\"{ts}\",\"tool\":\"{tool}\",\"args\":{args},\"result\":\"{result}\"}}\n"
+            "{{\"ts\":\"{ts}\",\"tool\":{},\"args\":{args},\"result\":\"{result}\"}}\n",
+            // The name comes from the client and may hold quotes or line breaks.
+            Value::from(tool)
         );
         // Best-effort: ignore write/flush errors.
         let _ = w.write_all(line.as_bytes());
@@ -462,18 +464,22 @@ impl SecurityGuard {
     ///
     /// No-op for read-only tools (determined by [`is_mutating_tool`]).
     pub fn audit_tool_call(&self, tool: &str, args: &Value, result: &str) {
-        if !is_mutating_tool(tool) {
-            return;
-        }
-        if let Ok(mut log) = self.audit.lock() {
-            log.record(tool, args, result);
-        }
+        audit_to(&self.audit, tool, args, result);
     }
 
     /// The active security mode (used by `tools/list` filtering).
     #[must_use]
     pub fn mode(&self) -> SecurityMode {
         self.mode
+    }
+}
+
+/// [`SecurityGuard::audit_tool_call`] for a thread that holds only the log.
+pub(crate) fn audit_to(log: &Mutex<AuditLog>, tool: &str, args: &Value, result: &str) {
+    if is_mutating_tool(tool)
+        && let Ok(mut log) = log.lock()
+    {
+        log.record(tool, args, result);
     }
 }
 
@@ -840,5 +846,21 @@ mod tests {
         };
         assert!(guard.check_app_allowed("BadApp").is_err());
         assert!(guard.check_app_allowed("GoodApp").is_ok());
+    }
+
+    #[test]
+    fn a_strange_tool_name_stays_one_valid_audit_line() {
+        let path = std::env::temp_dir().join(format!("ax-audit-{}.jsonl", std::process::id()));
+        let mut log = AuditLog {
+            writer: try_open_log(&path),
+        };
+        let name = "x\",\"result\":\"ok\"}\n{\"tool\":\"y";
+        log.record(name, &serde_json::json!({}), "error");
+        let text = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert_eq!(text.lines().count(), 1);
+        let line: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(line["tool"], name);
+        assert_eq!(line["result"], "error");
     }
 }

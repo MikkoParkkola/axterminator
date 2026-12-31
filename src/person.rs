@@ -20,8 +20,9 @@ use crate::mcp::tools::AppRegistry;
 /// How long the mouse and keyboard must rest before acting again.
 const QUIET_SECS: u8 = 3;
 
-/// Starts every refusal, so a caller further up can recognise it.
-const PAUSED: &str = "paused by user";
+/// Starts every refusal. A caller further up recognises a pause by the whole
+/// sentence, which no element name or search text contains by accident.
+const PAUSED: &str = "paused by user: the person at this Mac is using the mouse or keyboard here.";
 
 /// Where a tool acts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +41,8 @@ enum Reach {
 fn reach(tool: &str, args: &Value) -> Reach {
     match tool {
         "ax_clipboard" if args["action"] == "read" => Reach::Nothing,
+        // Focus mode raises the window, maybe over the one the person looks at.
+        "ax_click" if args["mode"] == "focus" => Reach::Shared,
         "ax_click_at" | "ax_drag" | "ax_scroll" | "ax_undo" | "ax_window_focus"
         | "ax_window_tile" | "ax_app_launch" | "ax_switch_space" | "ax_destroy_space"
         | "ax_clipboard" | "ax_run_script" | "ax_exec" | "ax_term_start" | "ax_term_send"
@@ -74,7 +77,7 @@ impl Input {
         unsafe {
             Self {
                 idle_secs: CGEventSourceSecondsSinceLastEventType(HID_SYSTEM_STATE, ANY_INPUT),
-                button_held: (0..3).any(|b| CGEventSourceButtonState(HID_SYSTEM_STATE, b)),
+                button_held: (0..32).any(|b| CGEventSourceButtonState(HID_SYSTEM_STATE, b)),
             }
         }
     }
@@ -100,8 +103,7 @@ pub(crate) fn check(target: Option<i32>) -> Result<(), String> {
     };
     if input.is_person() && target.is_none_or(in_use) {
         return Err(format!(
-            "{PAUSED}: the person at this Mac is using the mouse or keyboard here. \
-             Try again when they have stopped, or work in an app they are not using."
+            "{PAUSED} Try again when they have stopped, or work in an app they are not using."
         ));
     }
     Ok(())
@@ -168,17 +170,18 @@ fn in_use(pid: i32) -> bool {
     let Some(pointer) = pointer() else {
         return true;
     };
-    let front = windows.first();
-    let under = windows.iter().find(|(_, b)| b.contains(&pointer));
-    front.is_some_and(|w| w.0 == pid)
-        || under.is_some_and(|w| w.0 == pid)
+    let front = windows.iter().find(|w| w.layer == 0);
+    let under = windows.iter().find(|w| w.frame.contains(&pointer));
+    front.is_some_and(|w| w.pid == pid)
+        || under.is_some_and(|w| w.pid == pid)
         || keyboard_app() == Some(pid)
 }
 
 /// The process that receives the keyboard. `NSWorkspace` would answer with an
 /// old value here, because this process runs no main run loop.
 fn keyboard_app() -> Option<i32> {
-    // The system-wide element is one shared object and is not released.
+    // The system-wide element is one object per process; releasing it from
+    // several threads corrupts its count, so it is kept.
     let system = accessibility::create_system_wide_element().ok()?;
     let app = accessibility::get_attribute(system, "AXFocusedApplication").ok()?;
     let pid = accessibility::get_element_pid(app as accessibility::AXUIElementRef).ok();
@@ -194,8 +197,16 @@ fn pointer() -> Option<CGPoint> {
     Some(CGEvent::new(source).ok()?.location())
 }
 
-/// Owner and frame of each normal window on screen.
-fn windows_front_to_back() -> Option<Vec<(i32, CGRect)>> {
+struct Window {
+    pid: i32,
+    /// 0 for a normal window, more for one that floats above them.
+    layer: i32,
+    frame: CGRect,
+}
+
+/// The normal and floating windows on screen. The Dock (layer 20) and the menu
+/// bar are left out: the Dock's window is invisible and covers the whole screen.
+fn windows_front_to_back() -> Option<Vec<Window>> {
     use core_graphics::window as w;
 
     let list = w::copy_window_info(
@@ -217,14 +228,12 @@ fn windows_front_to_back() -> Option<Vec<(i32, CGRect)>> {
         // SAFETY: constant strings exported by CoreGraphics.
         let (layer, owner, bounds) =
             unsafe { (w::kCGWindowLayer, w::kCGWindowOwnerPID, w::kCGWindowBounds) };
-        if number(layer) != Some(0) {
-            continue;
-        }
         let frame = get(bounds)
             .and_then(|b| b.downcast::<CFDictionary>())
             .and_then(|b| CGRect::from_dict_representation(&b));
-        if let (Some(pid), Some(frame)) = (number(owner), frame) {
-            windows.push((pid, frame));
+        if let (Some(pid), Some(layer @ 0..20), Some(frame)) = (number(owner), number(layer), frame)
+        {
+            windows.push(Window { pid, layer, frame });
         }
     }
     Some(windows)
@@ -275,6 +284,14 @@ mod tests {
         pretend(0.2, false, |pid| pid == 7);
         assert!(check(Some(7)).is_err());
         assert!(check(Some(8)).is_ok());
+    }
+
+    #[test]
+    fn a_click_that_raises_a_window_waits_wherever_the_person_is() {
+        pretend(0.2, false, |_| false);
+        let raise = json!({"app": "Notes", "mode": "focus"});
+        assert_eq!(reach("ax_click", &raise), Reach::Shared);
+        assert_eq!(reach("ax_click", &json!({"app": "Notes"})), Reach::App);
     }
 
     #[test]
@@ -344,6 +361,8 @@ mod tests {
         assert!(halfway.text().contains("\"paused\":true"));
         let other = mark(ToolCallResult::error("Element not found"));
         assert_eq!(other.text(), "Element not found");
+        let echoed = mark(ToolCallResult::error("Element not found: 'paused by user'"));
+        assert!(!echoed.text().contains("\"paused\":true"));
     }
 
     /// A new acting tool must be put in `reach` or, with a reason, here.
@@ -388,10 +407,11 @@ mod tests {
         }
     }
 
-    /// Needs a Mac nobody touches, and moves the pointer by nothing.
     #[test]
+    #[ignore = "needs a Mac nobody touches"]
     fn live_own_scroll_leaves_the_hardware_clock_alone() {
         let before = Input::read().idle_secs;
+        assert!(before > 1.0, "somebody is using this Mac");
         crate::mcp::tools_gui_events::post_scroll_event(0, 0).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(200));
         let after = Input::read().idle_secs;
@@ -402,6 +422,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs a Mac with a window open"]
     fn live_front_window_is_found() {
         assert!(!windows_front_to_back().unwrap().is_empty());
         assert!(pointer().is_some());

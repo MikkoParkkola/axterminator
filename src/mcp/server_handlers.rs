@@ -21,7 +21,7 @@ use crate::mcp::protocol::{
     TasksCapability, TasksListResult, ToolCallParams, ToolCallResult, ToolListResult,
     ToolsCapability, task_status,
 };
-use crate::mcp::security::{SecurityMode, is_mutating_tool};
+use crate::mcp::security::{SecurityMode, audit_to};
 use crate::mcp::tools::call_tool;
 
 use super::server::{Phase, Server, TaskEntry, next_task_id};
@@ -209,11 +209,8 @@ impl Server {
                     &subscriptions,
                     &mut sink,
                 ));
-                if is_mutating_tool(&name)
-                    && let Ok(mut log) = audit.lock()
-                {
-                    log.record(&name, &args, if result.is_error { "error" } else { "ok" });
-                }
+                let outcome = if result.is_error { "error" } else { "ok" };
+                audit_to(&audit, &name, &args, outcome);
                 result
             });
 
@@ -872,7 +869,8 @@ mod tests {
     #[test]
     fn a_person_at_the_mac_pauses_plain_calls_and_tasks() {
         crate::person::pretend_person_in(|_| true);
-        let server = Server::new();
+        let mut server = Server::new();
+        server.security.mode = SecurityMode::Normal;
         let args = json!({"command": "true"});
         let plain = server.dispatch_tool("ax_exec", &args, &mut Vec::new());
         assert!(plain.text().contains("\"paused\":true"), "{}", plain.text());

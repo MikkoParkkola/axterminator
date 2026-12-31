@@ -258,5 +258,5 @@ state and is not idempotent, but is not marked destructive.
 - HTTP transport (`http-transport` feature) binds `127.0.0.1` by default and uses a bearer token. Without `--token` a random one is generated and printed to stderr; `--localhost-only` skips authentication and is refused on a non-loopback bind.
 - `AXTERMINATOR_SECURITY_MODE=safe` blocks the scripting tools, `sandboxed` allows read-only tools only. Both are described in [Configuration](config.md#security-modes).
 - While a person uses the mouse or keyboard, a call that would act in the app they are using, move the pointer, change the front app, write the clipboard or start a script answers with an error whose text is JSON: `{"paused": true, "retry_after_secs": 3, "error": "paused by user: …"}`. Typing that is interrupted says how many characters were typed.
-- Every mutating tool call is appended to `~/.local/share/axterminator/audit.jsonl`.
+- Every mutating tool call that runs is appended to `~/.local/share/axterminator/audit.jsonl`.
 - Structured MCP logging with progress notifications.

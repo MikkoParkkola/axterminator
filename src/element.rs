@@ -175,6 +175,7 @@ impl AXElement {
     /// falls back transparently to a coordinate-based CGEvent click at the
     /// element's center.
     fn perform_click_native(&self, mode: ActionMode) -> AXResult<()> {
+        self.check_person()?;
         let press_result = match mode {
             ActionMode::Background => perform_action(self.element, actions::AX_PRESS),
             ActionMode::Focus => {
@@ -190,6 +191,12 @@ impl AXElement {
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// Finding the element takes time, in which a person may have come back.
+    fn check_person(&self) -> AXResult<()> {
+        let pid = accessibility::get_element_pid(self.element).ok();
+        crate::person::check(pid).map_err(AXError::ActionFailed)
     }
 
     /// Click at the element's center via CGEvent (coordinate-based).
@@ -233,6 +240,7 @@ impl AXElement {
 
     /// Perform show menu action (right-click)
     fn perform_show_menu(&self, mode: ActionMode) -> AXResult<()> {
+        self.check_person()?;
         if mode == ActionMode::Focus {
             self.bring_to_focus_internal()?;
         }
@@ -307,6 +315,7 @@ impl AXElement {
 
     /// Set the element's value directly
     fn perform_set_value(&self, value: &str) -> AXResult<()> {
+        self.check_person()?;
         accessibility::set_string_attribute_value(self.element, attributes::AX_VALUE, value)
     }
 
