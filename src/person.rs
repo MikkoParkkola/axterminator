@@ -86,6 +86,9 @@ impl Input {
     }
 }
 
+/// The input, and whether the person works in the app with a given process id.
+type Scene = (Input, fn(i32) -> bool);
+
 /// Refuse to act while a person uses the place the action lands.
 ///
 /// `target` is the process acted on; `None` stands for the shared pointer or
@@ -144,7 +147,7 @@ mod live {
         ENFORCED.store(true, Ordering::Relaxed);
     }
 
-    pub(super) fn current() -> Option<(super::Input, fn(i32) -> bool)> {
+    pub(super) fn current() -> Option<super::Scene> {
         ENFORCED
             .load(Ordering::Relaxed)
             .then(|| (super::Input::read(), super::in_use as fn(i32) -> bool))
@@ -240,13 +243,13 @@ mod tests {
     use super::*;
 
     thread_local! {
-        static FAKE: Cell<Option<(Input, fn(i32) -> bool)>> = const { Cell::new(None) };
+        static FAKE: Cell<Option<Scene>> = const { Cell::new(None) };
     }
 
     /// Unit tests never depend on who touches the mouse meanwhile.
     pub(crate) fn enforce() {}
 
-    pub(super) fn current() -> Option<(Input, fn(i32) -> bool)> {
+    pub(super) fn current() -> Option<Scene> {
         FAKE.get()
     }
 
