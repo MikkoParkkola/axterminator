@@ -56,7 +56,7 @@ pub(super) fn parse_and_post_key_event(pid: i32, keys: &str) -> Result<(), Strin
     use core_graphics::event::{CGEvent, CGEventFlags};
     use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+    let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;
 
     let parts: Vec<&str> = keys.split('+').map(str::trim).collect();
@@ -213,7 +213,7 @@ pub(crate) fn post_scroll_event(dx: i32, dy: i32) -> Result<(), String> {
     use core_graphics::event::CGEvent;
     use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+    let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;
 
     // unit=1 → kCGScrollEventUnitLine; wheel1=vertical, wheel2=horizontal.
@@ -234,13 +234,13 @@ pub(super) fn post_drag_event(from: (f64, f64), to: (f64, f64)) -> Result<(), St
     use core_graphics::geometry::CGPoint;
 
     crate::person::check(None)?;
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+    let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;
 
     let from_pt = CGPoint::new(from.0, from.1);
     let to_pt = CGPoint::new(to.0, to.1);
 
-    // Mouse-down at source.
+    // Build all three first: a failure must not leave the button down.
     let down = CGEvent::new_mouse_event(
         source.clone(),
         CGEventType::LeftMouseDown,
@@ -248,7 +248,6 @@ pub(super) fn post_drag_event(from: (f64, f64), to: (f64, f64)) -> Result<(), St
         CGMouseButton::Left,
     )
     .map_err(|()| "Failed to create mouse-down event".to_string())?;
-    down.post(core_graphics::event::CGEventTapLocation::Session);
 
     // Drag event to destination.
     let drag = CGEvent::new_mouse_event(
@@ -258,12 +257,13 @@ pub(super) fn post_drag_event(from: (f64, f64), to: (f64, f64)) -> Result<(), St
         CGMouseButton::Left,
     )
     .map_err(|()| "Failed to create drag event".to_string())?;
-    drag.post(core_graphics::event::CGEventTapLocation::Session);
 
     // Mouse-up at destination.
     let up = CGEvent::new_mouse_event(source, CGEventType::LeftMouseUp, to_pt, CGMouseButton::Left)
         .map_err(|()| "Failed to create mouse-up event".to_string())?;
-    up.post(core_graphics::event::CGEventTapLocation::Session);
+    for event in [down, drag, up] {
+        event.post(core_graphics::event::CGEventTapLocation::Session);
+    }
 
     Ok(())
 }

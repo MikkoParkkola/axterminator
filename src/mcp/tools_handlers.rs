@@ -617,7 +617,7 @@ pub(crate) fn click_at_coordinates(x: i32, y: i32, click_type: &str) -> Result<(
     use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
     use core_graphics::geometry::CGPoint;
 
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+    let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;
 
     let point = CGPoint::new(f64::from(x), f64::from(y));
@@ -626,10 +626,9 @@ pub(crate) fn click_at_coordinates(x: i32, y: i32, click_type: &str) -> Result<(
         crate::person::check(None)?;
         let down = CGEvent::new_mouse_event(source.clone(), down_type, point, btn)
             .map_err(|()| "Failed to create mouse event".to_string())?;
-        down.post(core_graphics::event::CGEventTapLocation::Session);
-
         let up = CGEvent::new_mouse_event(source.clone(), up_type, point, btn)
             .map_err(|()| "Failed to create mouse event".to_string())?;
+        down.post(core_graphics::event::CGEventTapLocation::Session);
         up.post(core_graphics::event::CGEventTapLocation::Session);
         Ok::<(), String>(())
     };

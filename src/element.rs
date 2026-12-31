@@ -130,7 +130,9 @@ impl AXElement {
     pub fn double_click_native(&self, mode: ActionMode) -> AXResult<()> {
         self.perform_click_native(mode)?;
         std::thread::sleep(Duration::from_millis(50));
-        self.perform_click_native(mode)
+        self.perform_click_native(mode).map_err(|e| {
+            AXError::ActionFailed(format!("{e} The first of the two clicks was made."))
+        })
     }
 
     /// Right-click — returns `AXResult`.
@@ -213,7 +215,7 @@ impl AXElement {
             )
         })?;
 
-        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+        let source = CGEventSource::new(CGEventSourceStateID::Private)
             .map_err(|()| AXError::ActionFailed("Failed to create CGEventSource".into()))?;
 
         let point = CGPoint::new(x + w / 2.0, y + h / 2.0);
@@ -225,13 +227,12 @@ impl AXElement {
             CGMouseButton::Left,
         )
         .map_err(|()| AXError::ActionFailed("Failed to create mouse down event".into()))?;
-        // The click was allowed for a background app; this moves the shared pointer.
-        crate::person::check(None).map_err(AXError::ActionFailed)?;
-        down.post(CGEventTapLocation::Session);
-
         let up =
             CGEvent::new_mouse_event(source, CGEventType::LeftMouseUp, point, CGMouseButton::Left)
                 .map_err(|()| AXError::ActionFailed("Failed to create mouse up event".into()))?;
+        // The click was allowed for a background app; this moves the shared pointer.
+        crate::person::check(None).map_err(AXError::ActionFailed)?;
+        down.post(CGEventTapLocation::Session);
         up.post(CGEventTapLocation::Session);
 
         Ok(())
@@ -257,7 +258,7 @@ impl AXElement {
         let pid = accessibility::get_element_pid(self.element)?;
 
         // Create event source
-        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+        let source = CGEventSource::new(CGEventSourceStateID::Private)
             .map_err(|()| AXError::ActionFailed("Failed to create event source".into()))?;
 
         // Type each character directly to the target PID

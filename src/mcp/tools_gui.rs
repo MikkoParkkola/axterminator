@@ -217,7 +217,7 @@ pub(crate) fn tool_ax_drag() -> Tool {
         title: "Drag from one element to another",
         description: "Perform a mouse drag from the centre of `from_query` to the centre of \
             `to_query` using `CGEvent` drag events. Both elements must belong to the same \
-            connected app. The drag is posted via the HID event tap (background-safe as long as \
+            connected app. The drag moves the shared pointer (background-safe as long as \
             the destination element does not require window focus).",
         input_schema: json!({
             "type": "object",
