@@ -213,7 +213,7 @@ impl AXElement {
             )
         })?;
 
-        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+        let source = CGEventSource::new(CGEventSourceStateID::Private)
             .map_err(|()| AXError::ActionFailed("Failed to create CGEventSource".into()))?;
 
         let point = CGPoint::new(x + w / 2.0, y + h / 2.0);
@@ -257,7 +257,7 @@ impl AXElement {
         let pid = accessibility::get_element_pid(self.element)?;
 
         // Create event source
-        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+        let source = CGEventSource::new(CGEventSourceStateID::Private)
             .map_err(|()| AXError::ActionFailed("Failed to create event source".into()))?;
 
         // Type each character directly to the target PID

@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.13.0] - 2026-12-31
+## [0.13.1] - 2026-12-31
+
+Version 0.13.0 was tagged but never published.
 
 ### Added
 - The person at the Mac wins. While you use the mouse or keyboard, an agent cannot act in the app you are using, move the pointer, change which app is in front, overwrite the clipboard or start a script. It can go on in other apps, and it can always read. It may act again once the mouse and keyboard have rested for 3 seconds. The refused call answers `"paused": true` with `retry_after_secs`. Nothing to switch on. Commands you type yourself, such as `axterminator click`, are not affected.

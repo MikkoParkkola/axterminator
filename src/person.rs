@@ -1,8 +1,9 @@
 //! The person at the Mac wins: while they use the mouse or keyboard, a tool
 //! that would act where they work is refused.
 //!
-//! The signal is the hardware input clock. Events axterminator posts at the
-//! session level, or to one process, leave it alone; a hand does not. Keys sent
+//! The signal is the hardware input clock. Events axterminator posts from a
+//! private source at the session level, or to one process, leave it alone; a
+//! hand does not. Keys sent
 //! through System Events (`ax_undo`, a script) and events other programs post
 //! at the HID level do move it, and then count as a person: the safe error.
 
@@ -67,7 +68,10 @@ struct Input {
 impl Input {
     fn read() -> Self {
         const HID_SYSTEM_STATE: i32 = 1;
-        const ANY_INPUT: u32 = u32::MAX;
+        /// `CGEventType` values of real input: mouse buttons, moves and drags,
+        /// keys and modifiers, scrolling, pen. "Any event" would not do: it
+        /// also counts the null event that macOS logs when a program posts.
+        const INPUT_TYPES: [u32; 16] = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 22, 23, 24, 25, 26, 27];
 
         #[link(name = "CoreGraphics", kind = "framework")]
         unsafe extern "C" {
@@ -78,7 +82,12 @@ impl Input {
         // SAFETY: both calls take plain integers and only read system state.
         unsafe {
             Self {
-                idle_secs: CGEventSourceSecondsSinceLastEventType(HID_SYSTEM_STATE, ANY_INPUT),
+                idle_secs: INPUT_TYPES
+                    .iter()
+                    .map(|t| CGEventSourceSecondsSinceLastEventType(HID_SYSTEM_STATE, *t))
+                    // `total_cmp` puts NaN last, so an unreadable type cannot hide a fresh one.
+                    .min_by(f64::total_cmp)
+                    .unwrap_or(f64::NAN),
                 button_held: (0..32).any(|b| CGEventSourceButtonState(HID_SYSTEM_STATE, b)),
             }
         }
@@ -286,6 +295,23 @@ mod tests {
 
     fn refused(tool: &str, args: &Value) -> bool {
         refusal(tool, args, &AppRegistry::default()).is_some()
+    }
+
+    /// An event from the hardware source moves the hardware clock, and the
+    /// agent's own scroll would then pause it (seen in 9 of 12 scrolls).
+    #[test]
+    fn every_posted_event_uses_a_private_source() {
+        for text in [
+            include_str!("element.rs"),
+            include_str!("mcp/tools_gui_events.rs"),
+            include_str!("mcp/tools_handlers.rs"),
+        ] {
+            let mut calls = text.split("CGEventSource::new(").skip(1).peekable();
+            assert!(calls.peek().is_some(), "the scan must find a call");
+            for call in calls {
+                assert!(call.starts_with("CGEventSourceStateID::Private)"));
+            }
+        }
     }
 
     #[test]

@@ -100,7 +100,7 @@ struct WhatsNew {
 
 static WHATS_NEW: &[WhatsNew] = &[
     WhatsNew {
-        version: SemVer(0, 13, 0),
+        version: SemVer(0, 13, 1),
         items: &[
             "Touch the mouse or keyboard, and an agent stops acting in the app you are using",
             "Calls sent as background tasks pass the same security checks as all others",

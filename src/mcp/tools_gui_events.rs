@@ -56,7 +56,7 @@ pub(super) fn parse_and_post_key_event(pid: i32, keys: &str) -> Result<(), Strin
     use core_graphics::event::{CGEvent, CGEventFlags};
     use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+    let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;
 
     let parts: Vec<&str> = keys.split('+').map(str::trim).collect();
@@ -213,7 +213,7 @@ pub(crate) fn post_scroll_event(dx: i32, dy: i32) -> Result<(), String> {
     use core_graphics::event::CGEvent;
     use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+    let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;
 
     // unit=1 → kCGScrollEventUnitLine; wheel1=vertical, wheel2=horizontal.
@@ -234,7 +234,7 @@ pub(super) fn post_drag_event(from: (f64, f64), to: (f64, f64)) -> Result<(), St
     use core_graphics::geometry::CGPoint;
 
     crate::person::check(None)?;
-    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState)
+    let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;
 
     let from_pt = CGPoint::new(from.0, from.1);
