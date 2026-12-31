@@ -131,6 +131,19 @@ To narrow that: `AXTERMINATOR_SECURITY_MODE=safe` blocks `ax_exec` and
 `~/.config/axterminator/security.toml` restricts which apps can be connected.
 See [Configuration](docs/api/config.md).
 
+### You come first
+
+Touch the mouse or keyboard, and the agent stops acting in the app you are
+using. It also stops moving the pointer, switching apps, overwriting the
+clipboard and starting scripts. It can go on in other apps, and it can always
+read. Once you have paused for 3 seconds, it may continue. There is nothing to
+set up.
+
+What this does not stop: a script that already runs, file changes through
+`ax_fs_*`, and anything the agent does without axterminator, for example in its
+own shell. Keys that a script sends through System Events look like yours, so
+the agent then waits 3 seconds too.
+
 ### Security
 
 `ax_click` refuses to click an element whose label reads destructive (delete,

@@ -35,7 +35,7 @@ use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use serde_json::Value;
@@ -394,7 +394,7 @@ pub struct SecurityGuard {
     pub(crate) mode: SecurityMode,
     pub(crate) app_policy: AppPolicy,
     pub(crate) rate_limiter: Mutex<RateLimiter>,
-    pub(crate) audit: Mutex<AuditLog>,
+    pub(crate) audit: Arc<Mutex<AuditLog>>,
 }
 
 impl SecurityGuard {
@@ -405,7 +405,7 @@ impl SecurityGuard {
             mode: SecurityMode::from_env(),
             app_policy: AppPolicy::load(),
             rate_limiter: Mutex::new(RateLimiter::new()),
-            audit: Mutex::new(AuditLog::open()),
+            audit: Arc::new(Mutex::new(AuditLog::open())),
         }
     }
 
@@ -787,7 +787,7 @@ mod tests {
                 count: 0,
                 limit_per_second: 50,
             }),
-            audit: Mutex::new(AuditLog { writer: None }),
+            audit: Arc::new(Mutex::new(AuditLog { writer: None })),
         };
         // WHEN: any tool
         // THEN: allowed
@@ -804,7 +804,7 @@ mod tests {
                 count: 0,
                 limit_per_second: 50,
             }),
-            audit: Mutex::new(AuditLog { writer: None }),
+            audit: Arc::new(Mutex::new(AuditLog { writer: None })),
         };
         assert!(guard.check_tool_allowed("ax_click").is_err());
         assert!(guard.check_tool_allowed("ax_screenshot").is_ok());
@@ -820,7 +820,7 @@ mod tests {
                 count: 50,
                 limit_per_second: 50,
             }),
-            audit: Mutex::new(AuditLog { writer: None }),
+            audit: Arc::new(Mutex::new(AuditLog { writer: None })),
         };
         // count is already at limit — next call exceeds it
         assert!(guard.check_rate_limit().is_err());
@@ -836,7 +836,7 @@ mod tests {
                 count: 0,
                 limit_per_second: 50,
             }),
-            audit: Mutex::new(AuditLog { writer: None }),
+            audit: Arc::new(Mutex::new(AuditLog { writer: None })),
         };
         assert!(guard.check_app_allowed("BadApp").is_err());
         assert!(guard.check_app_allowed("GoodApp").is_ok());

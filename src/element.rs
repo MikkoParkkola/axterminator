@@ -196,6 +196,9 @@ impl AXElement {
     ///
     /// Used as an automatic fallback when `AXPress` is unsupported by the element.
     fn click_at_center(&self) -> AXResult<()> {
+        // The click was allowed for a background app; this moves the shared pointer.
+        crate::person::check(None).map_err(AXError::ActionFailed)?;
+
         use core_graphics::event::{CGEvent, CGEventTapLocation, CGEventType, CGMouseButton};
         use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
         use core_graphics::geometry::CGPoint;
@@ -218,12 +221,12 @@ impl AXElement {
             CGMouseButton::Left,
         )
         .map_err(|()| AXError::ActionFailed("Failed to create mouse down event".into()))?;
-        down.post(CGEventTapLocation::HID);
+        down.post(CGEventTapLocation::Session);
 
         let up =
             CGEvent::new_mouse_event(source, CGEventType::LeftMouseUp, point, CGMouseButton::Left)
                 .map_err(|()| AXError::ActionFailed("Failed to create mouse up event".into()))?;
-        up.post(CGEventTapLocation::HID);
+        up.post(CGEventTapLocation::Session);
 
         Ok(())
     }
@@ -251,7 +254,10 @@ impl AXElement {
             .map_err(|()| AXError::ActionFailed("Failed to create event source".into()))?;
 
         // Type each character directly to the target PID
-        for ch in text.chars() {
+        for (typed, ch) in text.chars().enumerate() {
+            crate::person::check(Some(pid)).map_err(|e| {
+                AXError::ActionFailed(format!("{e} Characters typed so far: {typed}."))
+            })?;
             self.type_character_to_pid(ch, &source, pid)?;
         }
 
