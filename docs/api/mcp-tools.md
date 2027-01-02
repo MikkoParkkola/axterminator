@@ -232,7 +232,7 @@ macOS asks the person at the Mac for a fingerprint or password before:
   destroy, terminate, uninstall or revoke
 - Return, Space or typed text that would press such a button, Cmd+Q, Cmd+Delete
 - `ax_app_launch` with the action `quit`
-- a click or drag that starts where no element can be read
+- a click or drag that starts where no element can be read, a drag onto the Trash
 - every `ax_exec`, `ax_run_script`, `ax_term_start` and `ax_term_send`
 
 The call waits up to 60 seconds for the answer. Without a yes it returns an error

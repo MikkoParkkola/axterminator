@@ -147,6 +147,11 @@ fn every_script_tool_asks_with_its_command() {
         ("ax_term_start", json!({"command": "zsh -i"}), "zsh -i"),
         ("ax_term_send", json!({"input": "whoami\n"}), "whoami"),
         (
+            "ax_term_send",
+            json!({"input": "ls", "session_id": "term-7"}),
+            "term-7",
+        ),
+        (
             "ax_exec",
             json!({"script": "harmless", "input": "harmless", "command": "rm -rf build"}),
             "rm -rf build",
@@ -234,6 +239,13 @@ fn another_button_with_the_same_name_is_another_action() {
         button(looks.get())
     });
     assert!(refused.unwrap_err().contains("The target changed"));
+}
+
+#[test]
+fn only_the_trash_itself_is_the_trash() {
+    assert!(is_trash("Trash"));
+    assert!(is_trash("Bin"));
+    assert!(!is_trash("Binary files"));
 }
 
 #[test]

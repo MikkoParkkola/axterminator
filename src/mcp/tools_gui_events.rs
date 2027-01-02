@@ -234,8 +234,7 @@ pub(super) fn post_drag_event(from: (f64, f64), to: (f64, f64)) -> Result<(), St
     use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
     use core_graphics::geometry::CGPoint;
 
-    // A drag that ends where it began is a click.
-    crate::approval::click_at(from.0, from.1)?;
+    crate::approval::drag(from, to)?;
     crate::person::check(None)?;
     let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;

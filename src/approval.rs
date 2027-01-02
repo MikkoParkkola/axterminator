@@ -247,6 +247,20 @@ pub(crate) fn click_in_place_of(element: &AXElement, x: f64, y: f64) -> Result<(
     }
 }
 
+/// Ask before a drag. One that ends where it began is a click, and one that ends
+/// on the Trash or a button such as "Delete" throws away what it carries.
+pub(crate) fn drag(from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+    click_at(from.0, from.1)?;
+    decide(|| {
+        let there = AXElement::new(accessibility::element_at(to.0, to.1).ok()?);
+        let target = press(&there).or_else(|| labelled(&there, &there, is_trash))?;
+        Some(Action {
+            text: target.text.replacen("click", "drop something on", 1),
+            ..target
+        })
+    })
+}
+
 /// Ask before an app is told to quit.
 pub(crate) fn quit(app: &str) -> Result<(), String> {
     decide(|| {
@@ -287,8 +301,9 @@ pub(crate) fn button_key(pid: i32, is_return: bool) -> Result<(), String> {
         let focused = inner(&app, "AXFocusedUIElement")
             .filter(|e| !takes_text(e.role().as_deref()))
             .and_then(|e| press(&e));
-        if focused.is_some() || !is_return {
-            return focused;
+        let chosen = focused.or_else(|| press(&menu_choice(inner(&app, "AXMenuBar")?)?));
+        if chosen.is_some() || !is_return {
+            return chosen;
         }
         let window = inner(&app, "AXFocusedWindow")?;
         press(&inner(&window, "AXDefaultButton")?)
@@ -298,6 +313,31 @@ pub(crate) fn button_key(pid: i32, is_return: bool) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 // What is risky
 // ---------------------------------------------------------------------------
+
+/// The item chosen in the open menu, if a menu of the menu bar is open.
+fn menu_choice(menu_bar: AXElement) -> Option<AXElement> {
+    let role = |e: &AXElement, wanted| e.role().as_deref() == Some(wanted);
+    let mut at = menu_bar;
+    let mut chosen = None;
+    // Each submenu adds two levels.
+    for _ in 0..16 {
+        let inside = accessibility::get_children(at.element).unwrap_or_default();
+        let next = inside.into_iter().map(AXElement::new).find(|e| {
+            role(e, "AXMenu")
+                || accessibility::get_bool_attribute_value(e.element, "AXSelected") == Some(true)
+        });
+        let Some(next) = next else { break };
+        if role(&next, "AXMenuItem") {
+            chosen = Some(next.clone());
+        }
+        at = next;
+    }
+    chosen
+}
+
+fn is_trash(label: &str) -> bool {
+    matches!(label.trim().to_lowercase().as_str(), "trash" | "bin")
+}
 
 /// In a text field the keys write; they do not press it.
 fn takes_text(role: Option<&str>) -> bool {
@@ -320,19 +360,23 @@ fn press(element: &AXElement) -> Option<Action> {
         };
         target = AXElement::new(parent as AXUIElementRef);
     }
-    let risky = |e: &AXElement| {
+    labelled(element, &target, is_destructive_element)
+}
+
+/// A click on `element`, which presses `target`, if the name of either is `risky`.
+fn labelled(element: &AXElement, target: &AXElement, risky: fn(&str) -> bool) -> Option<Action> {
+    let label = [element, target].into_iter().find_map(|e| {
         [e.title(), e.description(), e.label()]
             .into_iter()
             .flatten()
-            .find(|label| is_destructive_element(label))
-    };
-    let label = risky(element).or_else(|| risky(&target))?;
+            .find(|label| risky(label))
+    })?;
     let pid = accessibility::get_element_pid(element.element).ok();
     let app = pid.map_or_else(|| "an unknown app".into(), |pid| app_named(pid).0);
     Some(Action {
         text: format!("click {} in {app}", shown(&label)),
         pid,
-        button: Some(Button(target)),
+        button: Some(Button(target.clone())),
     })
 }
 
@@ -348,12 +392,13 @@ fn script(tool: &str, args: &Value) -> Option<Action> {
     let words = args[field]
         .as_str()
         .map_or_else(|| args.to_string(), str::to_owned);
-    let folder = args["cwd"]
-        .as_str()
-        .map(|cwd| format!(" in the folder {}", shown(cwd)))
-        .unwrap_or_default();
+    let place = match (args["cwd"].as_str(), args["session_id"].as_str()) {
+        (Some(folder), _) => format!(" in the folder {}", shown(folder)),
+        (_, Some(session)) => format!(" of the session {}", shown(session)),
+        _ => String::new(),
+    };
     Some(Action {
-        text: format!("{verb} {}{folder}", shown(&words)),
+        text: format!("{verb} {}{place}", shown(&words)),
         pid: None,
         button: None,
     })

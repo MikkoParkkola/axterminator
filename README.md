@@ -154,7 +154,8 @@ Apple Watch or Mac password. The prompt says what will happen, for example
   erase, reset, quit or close in its name, and before Return, Space or typed text
   that would press one
 - before Cmd+Q and Cmd+Delete, and before `ax_app_launch` quits an app
-- before a click or drag that starts where nothing can be read
+- before a click or drag that starts where nothing can be read, and before a drag
+  onto the Trash
 - before every command and script: `ax_exec`, `ax_run_script`, `ax_term_start`
   and `ax_term_send`
 
@@ -178,8 +179,8 @@ scripts = true                # no questions about commands and scripts, nor abo
 The file and its folder must belong to root, and nobody else may be able to
 change them. Otherwise the file is ignored. Create them with `sudo`.
 
-What this does not stop: risky buttons whose names do not tell, or are not in
-English; file changes through `ax_fs_*`; text typed into a terminal window; and
+What this does not stop: risky buttons whose names do not tell, are not in
+English, or cannot be read when a key is pressed; file changes through `ax_fs_*`; text typed into a terminal window; and
 anything the agent does in its own shell. An approved script can do everything
 you can.
 
