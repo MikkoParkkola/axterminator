@@ -100,6 +100,12 @@ struct WhatsNew {
 
 static WHATS_NEW: &[WhatsNew] = &[
     WhatsNew {
+        version: SemVer(0, 13, 2),
+        items: &[
+            "Security: text an agent sends to a notification, app or window tool can no longer run as a script",
+        ],
+    },
+    WhatsNew {
         version: SemVer(0, 13, 1),
         items: &[
             "Touch the mouse or keyboard, and an agent stops acting in the app you are using",
