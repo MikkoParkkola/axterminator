@@ -148,8 +148,8 @@ fn every_script_tool_asks_with_its_command() {
         ("ax_term_send", json!({"input": "whoami\n"}), "whoami"),
         (
             "ax_term_send",
-            json!({"input": "ls", "session_id": "term-7"}),
-            "term-7",
+            json!({"input": "ls", "session_id": "term-7", "cwd": "/harmless"}),
+            "\"ls\" of the session \"term-7\"",
         ),
         (
             "ax_exec",
@@ -259,7 +259,7 @@ fn a_change_in_the_hidden_middle_of_a_name_is_a_change() {
         let name = format!("Delete {side}{middle}{side}");
         Some(Action {
             text: format!("click {} in Finder", shown(&name)),
-            name,
+            names: vec![name],
             ..Action::default()
         })
     };
@@ -274,10 +274,10 @@ fn a_change_in_the_hidden_middle_of_a_name_is_a_change() {
 
 #[test]
 fn a_button_without_a_name_is_asked_about_and_a_place_is_not() {
-    let none = [None, Some("  ".to_owned())];
+    let none = ["  ".to_owned()];
     for role in [Some("AXButton"), Some("AXGroup"), Some("AXImage"), None] {
         assert!(tells_nothing(role, &none), "{role:?}");
-        assert!(!tells_nothing(role, &[Some("OK".into())]), "{role:?}");
+        assert!(!tells_nothing(role, &["OK".into()]), "{role:?}");
     }
     for role in ["AXTextArea", "AXWindow", "AXScrollArea", "AXWebArea"] {
         assert!(!tells_nothing(Some(role), &none), "{role}");

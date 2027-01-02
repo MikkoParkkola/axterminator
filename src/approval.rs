@@ -25,8 +25,8 @@ const PATIENCE: Duration = Duration::from_secs(60);
 struct Action {
     /// Completes "axterminator is trying to …".
     text: String,
-    /// The whole name of the button; `text` leaves out the middle of a long one.
-    name: String,
+    /// Every name of the button in full; `text` has one, perhaps shortened.
+    names: Vec<String>,
     /// The app acted on; `None` if it cannot be known, as for a command. Only an
     /// approval of scripts covers that, since a script can do anything.
     pid: Option<i32>,
@@ -222,9 +222,9 @@ pub(crate) fn begin(tool: &str, args: &Value) -> Result<Turn, ToolCallResult> {
         .map_err(ToolCallResult::error)
 }
 
-/// Ask before a click on a button such as "Delete".
+/// Ask before a click on a button such as "Delete", or on one without a name.
 pub(crate) fn click(element: &AXElement) -> Result<(), String> {
-    decide(|| press(element))
+    decide(|| press(element).or_else(|| nameless(element)))
 }
 
 /// Ask before a click at a position. What cannot be read there counts as risky.
@@ -261,6 +261,15 @@ pub(crate) fn click_in_place_of(element: &AXElement, x: f64, y: f64) -> Result<(
 /// Ask before a drag. One that ends where it began is a click, and one that ends
 /// on the Trash or a button such as "Delete" throws away what it carries.
 pub(crate) fn drag(from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
+    if current().is_none() {
+        return Ok(());
+    }
+    // A harmless thing is carried without a question, so its change is seen here.
+    let carried = || {
+        let found = AXElement::new(accessibility::element_at(from.0, from.1).ok()?);
+        Some(click_on(&found, ""))
+    };
+    let before = carried();
     click_at(from.0, from.1)?;
     decide(|| {
         let there = AXElement::new(accessibility::element_at(to.0, to.1).ok()?);
@@ -269,7 +278,11 @@ pub(crate) fn drag(from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
             text: target.text.replacen("click", "drop something on", 1),
             ..target
         })
-    })
+    })?;
+    if carried() != before {
+        return Err("Not approved: what is dragged changed meanwhile.".into());
+    }
+    Ok(())
 }
 
 /// Ask before an app is told to quit.
@@ -331,8 +344,9 @@ fn menu_choice(menu_bar: AXElement) -> Option<AXElement> {
     let mut chosen = None;
     // Each submenu adds two levels.
     for _ in 0..16 {
-        let inside = accessibility::get_children(at.element).unwrap_or_default();
-        let next = inside.into_iter().map(AXElement::new).find(|e| {
+        // All of them first: `AXElement` releases the ones not chosen.
+        let inside = at.children();
+        let next = inside.into_iter().find(|e| {
             role(e, "AXMenu")
                 || accessibility::get_bool_attribute_value(e.element, "AXSelected") == Some(true)
         });
@@ -402,46 +416,41 @@ fn pressed(element: &AXElement) -> AXElement {
     element.clone()
 }
 
-/// The names of an element. Of a text, its words are the name.
-fn names(element: &AXElement) -> [Option<String>; 4] {
-    let words = || (element.role().as_deref() == Some("AXStaticText")).then(|| element.value());
-    [
-        element.title(),
-        element.description(),
-        element.label(),
-        words().flatten(),
-    ]
+/// The names of what a click on `element` presses. Of a text, its words are the
+/// name.
+fn names(element: &AXElement) -> Vec<String> {
+    let of = |e: &AXElement| {
+        let words = (e.role().as_deref() == Some("AXStaticText")).then(|| e.value());
+        [e.title(), e.description(), e.label(), words.flatten()]
+    };
+    let names = [of(element), of(&pressed(element))];
+    names.into_iter().flatten().flatten().collect()
 }
 
 /// The risky press a click on `element` would make.
 fn press(element: &AXElement) -> Option<Action> {
-    let target = pressed(element);
-    let name = [element, &target]
-        .into_iter()
-        .flat_map(names)
-        .flatten()
-        .find(|name| is_destructive_element(name))?;
-    Some(click_on(target, &shown(&name), name))
+    let names = names(element);
+    let name = names.iter().find(|name| is_destructive_element(name))?;
+    Some(click_on(element, &shown(name)))
 }
 
-/// A click at a position on something that does not tell what it is.
+/// A click on something that does not tell what it is.
 fn nameless(element: &AXElement) -> Option<Action> {
+    tells_nothing(element.role().as_deref(), &names(element))
+        .then(|| click_on(element, "something without a name"))
+}
+
+fn tells_nothing(role: Option<&str>, names: &[String]) -> bool {
+    !role.is_some_and(is_place) && names.iter().all(|name| name.trim().is_empty())
+}
+
+fn click_on(element: &AXElement, what: &str) -> Action {
     let target = pressed(element);
-    let names: Vec<_> = [element, &target].into_iter().flat_map(names).collect();
-    tells_nothing(element.role().as_deref(), &names)
-        .then(|| click_on(target, "something without a name", String::new()))
-}
-
-fn tells_nothing(role: Option<&str>, names: &[Option<String>]) -> bool {
-    !role.is_some_and(is_place) && names.iter().flatten().all(|name| name.trim().is_empty())
-}
-
-fn click_on(target: AXElement, what: &str, name: String) -> Action {
     let pid = accessibility::get_element_pid(target.element).ok();
     let app = pid.map_or_else(|| "an unknown app".into(), |pid| app_named(pid).0);
     Action {
         text: format!("click {what} in {app}"),
-        name,
+        names: names(element),
         pid,
         button: Some(Button(target)),
     }
@@ -459,11 +468,15 @@ fn script(tool: &str, args: &Value) -> Option<Action> {
     let words = args[field]
         .as_str()
         .map_or_else(|| args.to_string(), str::to_owned);
-    let place = match (args["cwd"].as_str(), args["session_id"].as_str()) {
-        (Some(folder), _) => format!(" in the folder {}", shown(folder)),
-        (_, Some(session)) => format!(" of the session {}", shown(session)),
-        _ => String::new(),
+    // Only what the tool uses: an agent can add any other argument.
+    let (of, field) = match tool {
+        "ax_term_send" => ("of the session", "session_id"),
+        "ax_exec" | "ax_term_start" => ("in the folder", "cwd"),
+        _ => ("", ""),
     };
+    let place = args[field]
+        .as_str()
+        .map_or_else(String::new, |place| format!(" {of} {}", shown(place)));
     Some(Action {
         text: format!("{verb} {}{place}", shown(&words)),
         ..Action::default()
