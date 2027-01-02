@@ -1051,8 +1051,10 @@ fn clipboard_write(args: &Value) -> ToolCallResult {
         None => return ToolCallResult::error("Missing field: text (required for action=write)"),
     };
 
-    let escaped = text.replace('\\', "\\\\").replace('"', "\\\"");
-    let script = format!("set the clipboard to \"{escaped}\"");
+    let script = format!(
+        "set the clipboard to {}",
+        crate::app::applescript_quoted(text)
+    );
 
     match std::process::Command::new("osascript")
         .args(["-e", &script])
@@ -1108,7 +1110,10 @@ fn handle_ax_undo(args: &Value) -> ToolCallResult {
     };
     let count = args["count"].as_u64().unwrap_or(1).clamp(1, 50) as usize;
 
-    let activate = format!("tell application \"{app_name}\" to activate");
+    let activate = format!(
+        "tell application {} to activate",
+        crate::app::applescript_quoted(app_name)
+    );
     for _ in 0..count {
         std::process::Command::new("osascript")
             .args(["-e", &activate])
