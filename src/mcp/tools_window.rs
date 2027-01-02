@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 use std::process::Command;
 
+use crate::app::applescript_quoted;
 use crate::mcp::annotations;
 use crate::mcp::protocol::{Tool, ToolCallResult};
 
@@ -112,17 +113,18 @@ fn handle_window_list(args: &Value) -> ToolCallResult {
 
 fn handle_window_focus(args: &Value) -> ToolCallResult {
     let app = args.get("app").and_then(|v| v.as_str()).unwrap_or("");
+    let quoted = applescript_quoted(app);
     let title = args.get("title").and_then(|v| v.as_str());
 
     let script = if let Some(t) = title {
-        let escaped = t.replace('"', "\\\"");
+        let t = applescript_quoted(t);
         format!(
-            r#"tell app "{app}" to activate
+            r#"tell app {quoted} to activate
 tell application "System Events"
-    tell process "{app}"
+    tell process {quoted}
         set frontmost to true
         repeat with w in windows
-            if name of w contains "{escaped}" then
+            if name of w contains {t} then
                 set index of w to 1
                 exit repeat
             end if
@@ -131,7 +133,7 @@ tell application "System Events"
 end tell"#
         )
     } else {
-        format!(r#"tell app "{app}" to activate"#)
+        format!(r#"tell app {quoted} to activate"#)
     };
 
     match Command::new("osascript").args(["-e", &script]).output() {
@@ -145,15 +147,17 @@ end tell"#
 
 fn handle_window_move(args: &Value) -> ToolCallResult {
     let app = args.get("app").and_then(|v| v.as_str()).unwrap_or("");
+    let quoted = applescript_quoted(app);
     let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("");
+    let title = applescript_quoted(title);
     let x = args.get("x").and_then(|v| v.as_i64()).unwrap_or(0);
     let y = args.get("y").and_then(|v| v.as_i64()).unwrap_or(0);
 
     let script = format!(
         r#"tell application "System Events"
-    tell process "{app}"
+    tell process {quoted}
         repeat with w in windows
-            if name of w contains "{title}" then
+            if name of w contains {title} then
                 set position of w to {{{x}, {y}}}
                 exit repeat
             end if
@@ -167,15 +171,17 @@ end tell"#
 
 fn handle_window_resize(args: &Value) -> ToolCallResult {
     let app = args.get("app").and_then(|v| v.as_str()).unwrap_or("");
+    let quoted = applescript_quoted(app);
     let title = args.get("title").and_then(|v| v.as_str()).unwrap_or("");
+    let title = applescript_quoted(title);
     let w = args.get("width").and_then(|v| v.as_i64()).unwrap_or(800);
     let h = args.get("height").and_then(|v| v.as_i64()).unwrap_or(600);
 
     let script = format!(
         r#"tell application "System Events"
-    tell process "{app}"
+    tell process {quoted}
         repeat with w in windows
-            if name of w contains "{title}" then
+            if name of w contains {title} then
                 set size of w to {{{w}, {h}}}
                 exit repeat
             end if
@@ -189,14 +195,16 @@ end tell"#
 
 fn handle_window_minimize(args: &Value) -> ToolCallResult {
     let app = args.get("app").and_then(|v| v.as_str()).unwrap_or("");
+    let quoted = applescript_quoted(app);
     let title = args.get("title").and_then(|v| v.as_str());
 
     let script = if let Some(t) = title {
+        let t = applescript_quoted(t);
         format!(
             r#"tell application "System Events"
-    tell process "{app}"
+    tell process {quoted}
         repeat with w in windows
-            if name of w contains "{t}" then
+            if name of w contains {t} then
                 set miniaturized of w to true
                 exit repeat
             end if
@@ -207,7 +215,7 @@ end tell"#
     } else {
         format!(
             r#"tell application "System Events"
-    tell process "{app}"
+    tell process {quoted}
         repeat with w in windows
             set miniaturized of w to true
         end repeat
@@ -221,6 +229,7 @@ end tell"#
 
 fn handle_window_tile(args: &Value) -> ToolCallResult {
     let app = args.get("app").and_then(|v| v.as_str()).unwrap_or("");
+    let quoted = applescript_quoted(app);
     let position = args
         .get("position")
         .and_then(|v| v.as_str())
@@ -236,7 +245,7 @@ fn handle_window_tile(args: &Value) -> ToolCallResult {
 
     // Activate first
     let _ = Command::new("osascript")
-        .args(["-e", &format!(r#"tell app "{app}" to activate"#)])
+        .args(["-e", &format!(r#"tell app {quoted} to activate"#)])
         .output();
     std::thread::sleep(std::time::Duration::from_millis(300));
 
@@ -250,7 +259,7 @@ fn handle_window_tile(args: &Value) -> ToolCallResult {
 
     let script = format!(
         r#"tell application "System Events"
-    tell process "{app}"
+    tell process {quoted}
         click menu item "{menu_item}" of menu "Window" of menu bar 1
     end tell
 end tell"#

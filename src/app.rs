@@ -122,7 +122,8 @@ impl AXApp {
             .args([
                 "-e",
                 &format!(
-                    "tell application \"System Events\" to unix id of (processes whose bundle identifier is \"{bundle_id}\")"
+                    "tell application \"System Events\" to unix id of (processes whose bundle identifier is {})",
+                    applescript_quoted(bundle_id)
                 ),
             ])
             .output()
@@ -828,9 +829,69 @@ fn same_frame(a: &CGRect, b: &CGRect) -> bool {
         && near(a.size.height, b.size.height)
 }
 
+/// `text` as an AppleScript string, quotes included. Text from a caller must go
+/// through here: pasted in as it is, a quote in it ends the string and the rest
+/// runs as a script.
+pub(crate) fn applescript_quoted(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// osascript itself decides: whatever the text, it must come back unchanged.
+    #[test]
+    fn quoted_text_stays_text() {
+        for text in [
+            "plain",
+            r#"a" & (do shell script "echo broke out") & ""#,
+            r#"back\\slash\" & "1"#,
+            "two\nlines",
+            "",
+            "ends with a backslash\\",
+            "ends with a quote\"",
+            "tab\tand spaces  ",
+        ] {
+            let out = Command::new("osascript")
+                .args(["-e", &format!("return {}", applescript_quoted(text))])
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{text}");
+            assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{text}\n"));
+        }
+    }
+
+    /// A value between typed quotes in a script was never quoted properly.
+    #[test]
+    fn no_script_pastes_a_value_between_quotes() {
+        for (file, text) in [
+            ("app.rs", include_str!("app.rs")),
+            ("tools_window.rs", include_str!("mcp/tools_window.rs")),
+            ("tools_power.rs", include_str!("mcp/tools_power.rs")),
+            (
+                "tools_innovation",
+                include_str!("mcp/tools_innovation/mod.rs"),
+            ),
+            ("tools_spaces.rs", include_str!("mcp/tools_spaces.rs")),
+        ] {
+            for line in text.lines().filter(|l| {
+                [
+                    "tell ",
+                    "whose ",
+                    "contains ",
+                    "display notification",
+                    "set the clipboard",
+                ]
+                .iter()
+                .any(|w| l.contains(w))
+            }) {
+                let pasted = line.contains("\"{");
+                // The one fixed text: a menu name chosen by this program.
+                assert!(!pasted || line.contains("{menu_item}"), "{file}: {line}");
+            }
+        }
+    }
 
     fn frame(width: f64, height: f64) -> CGRect {
         CGRect::new(&CGPoint::new(0.0, 0.0), &CGSize::new(width, height))
