@@ -391,10 +391,13 @@ const DESTRUCTIVE_KEYWORDS: &[&str] = &[
     "terminate",
     "uninstall",
     "revoke",
+    "empty",
+    "trash",
 ];
 
 /// Return `true` when a word in `element_text` starts with a destructive keyword.
-/// "Deleted" counts; "Information" does not, though it contains "format".
+/// "Deleted" counts; "Information" does not, though it contains "format". "Bin",
+/// the British name of the Trash, counts as a whole word.
 ///
 /// The check is case-insensitive and works on the element title, value, or
 /// any textual representation.
@@ -413,7 +416,7 @@ pub fn is_destructive_element(element_text: &str) -> bool {
     let lower = element_text.to_lowercase();
     lower
         .split(|c: char| !c.is_alphanumeric())
-        .any(|word| DESTRUCTIVE_KEYWORDS.iter().any(|kw| word.starts_with(kw)))
+        .any(|word| word == "bin" || DESTRUCTIVE_KEYWORDS.iter().any(|kw| word.starts_with(kw)))
 }
 
 /// Build a destructive-action confirmation elicitation request.

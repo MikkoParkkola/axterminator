@@ -41,7 +41,7 @@ fn delete_in(pid: i32) -> Option<Action> {
     Some(Action {
         text: "click \"Delete\" in Finder".into(),
         pid: Some(pid),
-        button: None,
+        ..Action::default()
     })
 }
 
@@ -189,10 +189,19 @@ fn only_a_word_that_starts_risky_counts() {
         "Move to Trash and Delete",
         "Auto-close",
         "REMOVED",
+        "Empty Trash…",
+        "Move to Trash",
+        "Move to Bin",
+        "Bin",
     ] {
         assert!(is_destructive_element(label), "{label}");
     }
-    for label in ["Get Information", "Platform", "Enclosed files"] {
+    for label in [
+        "Get Information",
+        "Platform",
+        "Enclosed files",
+        "Binary files",
+    ] {
         assert!(!is_destructive_element(label), "{label}");
     }
 }
@@ -230,6 +239,7 @@ fn another_button_with_the_same_name_is_another_action() {
             text: "click \"Delete\" in Finder".into(),
             pid: Some(1),
             button: Some(Button(AXElement::new(element as AXUIElementRef))),
+            ..Action::default()
         })
     };
     assert!(scene(yes).decide(|| button(1)).is_ok());
@@ -241,11 +251,55 @@ fn another_button_with_the_same_name_is_another_action() {
     assert!(refused.unwrap_err().contains("The target changed"));
 }
 
+/// The prompt shows a long name with its middle left out; the check does not.
 #[test]
-fn only_the_trash_itself_is_the_trash() {
-    assert!(is_trash("Trash"));
-    assert!(is_trash("Bin"));
-    assert!(!is_trash("Binary files"));
+fn a_change_in_the_hidden_middle_of_a_name_is_a_change() {
+    let side = "x".repeat(200);
+    let long = |middle: &str| {
+        let name = format!("Delete {side}{middle}{side}");
+        Some(Action {
+            text: format!("click {} in Finder", shown(&name)),
+            name,
+            ..Action::default()
+        })
+    };
+    assert_eq!(long("a").unwrap().text, long("b").unwrap().text);
+    let looks = Cell::new(0);
+    let refused = scene(yes).decide(|| {
+        looks.set(looks.get() + 1);
+        long(if looks.get() == 1 { "a" } else { "b" })
+    });
+    assert!(refused.unwrap_err().contains("The target changed"));
+}
+
+#[test]
+fn a_button_without_a_name_is_asked_about_and_a_place_is_not() {
+    let none = [None, Some("  ".to_owned())];
+    for role in [Some("AXButton"), Some("AXGroup"), Some("AXImage"), None] {
+        assert!(tells_nothing(role, &none), "{role:?}");
+        assert!(!tells_nothing(role, &[Some("OK".into())]), "{role:?}");
+    }
+    for role in ["AXTextArea", "AXWindow", "AXScrollArea", "AXWebArea"] {
+        assert!(!tells_nothing(Some(role), &none), "{role}");
+    }
+}
+
+/// Reads the Dock and decides; it clicks nothing and takes no focus.
+#[test]
+#[ignore = "needs a Mac with the Dock on screen, and its process id in DOCK_PID"]
+fn live_a_click_on_the_trash_in_the_dock_is_asked_about() {
+    let pid = std::env::var("DOCK_PID").unwrap().parse().unwrap();
+    let dock = AXElement::new(accessibility::create_application_element(pid).unwrap());
+    let items = dock.children().remove(0).children();
+    let trash = items.last().unwrap();
+    let (x, y, w, h) = trash.bounds().unwrap();
+    let middle = (x + w / 2.0, y + h / 2.0);
+    pretend_answer(|action| Err(format!("asked: {action}")));
+    let asked = click_at(middle.0, middle.1).unwrap_err();
+    assert!(asked.contains("in Dock"), "{asked}");
+    // The caller has asked about the Trash itself, but not about a neighbour.
+    assert!(click_in_place_of(trash, middle.0, middle.1).is_ok());
+    assert!(click_in_place_of(&items[0], middle.0, middle.1).is_err());
 }
 
 #[test]

@@ -10,8 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.14.0] - 2027-01-02
 
 ### Changed
-- **A risky action asks for your fingerprint or Mac password, and an agent cannot give it.** macOS asks before commands and scripts (`ax_exec`, `ax_run_script`, `ax_term_start`, `ax_term_send`), before a click or key that presses a button such as Delete or Quit, before Cmd+Q and Cmd+Delete, before `ax_app_launch` quits an app, and before a click at a position where nothing can be read. Without a yes within 60 seconds nothing happens. Until now commands ran at once, and an agent could confirm a risky click itself with `confirm=true`; that argument is now ignored. For unattended runs, approve apps or scripts beforehand in `/Library/Application Support/axterminator/approved.toml`, a file only root can write. Commands you type yourself are not asked about.
-- A label counts as risky only if a word in it starts with one of the risky words. "Get Information" no longer counts because of "format".
+- **A risky action asks for your fingerprint or Mac password, and an agent cannot give it.** macOS asks before commands and scripts (`ax_exec`, `ax_run_script`, `ax_term_start`, `ax_term_send`), before a click or key that presses a button such as Delete or Quit, before Cmd+Q and Cmd+Delete, before `ax_app_launch` quits an app, and before a click at a position where nothing can be read or where the element has no name. Without a yes within 60 seconds nothing happens. Until now commands ran at once, and an agent could confirm a risky click itself with `confirm=true`; that argument is now ignored. For unattended runs, approve apps or scripts beforehand in `/Library/Application Support/axterminator/approved.toml`, a file only root can write. Commands you type yourself are not asked about.
+- A label counts as risky only if a word in it starts with one of the risky words. "Get Information" no longer counts because of "format". "Empty" and "trash" are new risky words, so "Empty Trash" and "Move to Trash" count.
+
+### Fixed
+- `ax_undo` stops with an error when the app cannot be brought to the front. It used to press Cmd+Z anyway, in whichever app was in front.
 
 ## [0.13.2] - 2027-01-02
 

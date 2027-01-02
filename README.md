@@ -151,11 +151,11 @@ Apple Watch or Mac password. The prompt says what will happen, for example
 *click "Delete" in Finder*. The agent cannot give this answer. It is asked:
 
 - before a click on a button or menu item with a word such as delete, remove,
-  erase, reset, quit or close in its name, and before Return, Space or typed text
-  that would press one
+  erase, reset, quit, close, empty or trash in its name, and before Return, Space
+  or typed text that would press one
 - before Cmd+Q and Cmd+Delete, and before `ax_app_launch` quits an app
-- before a click or drag that starts where nothing can be read, and before a drag
-  onto the Trash
+- before a click or drag that starts where nothing can be read or on something
+  without a name, and before a drag onto the Trash
 - before every command and script: `ax_exec`, `ax_run_script`, `ax_term_start`
   and `ax_term_send`
 

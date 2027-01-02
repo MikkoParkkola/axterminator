@@ -197,7 +197,8 @@ fn tool_ax_click() -> Tool {
             Use mode=focus only when the element requires keyboard focus (e.g. text input).\n\
             \n\
             SAFETY: When the label contains a destructive word (delete, remove, erase, reset,\n\
-            clear, wipe, destroy, terminate, uninstall, revoke, format, quit, close), macOS\n\
+            clear, wipe, destroy, terminate, uninstall, revoke, format, quit, close,\n\
+            empty, trash), macOS\n\
             asks the person at the Mac for a fingerprint or password first, and the call\n\
             waits up to 60 seconds. Without a yes nothing is clicked.",
         input_schema: json!({

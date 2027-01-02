@@ -21,10 +21,12 @@ use crate::mcp::protocol::ToolCallResult;
 const PATIENCE: Duration = Duration::from_secs(60);
 
 /// What the person is asked about.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Action {
     /// Completes "axterminator is trying to …".
     text: String,
+    /// The whole name of the button; `text` leaves out the middle of a long one.
+    name: String,
     /// The app acted on; `None` if it cannot be known, as for a command. Only an
     /// approval of scripts covers that, since a script can do anything.
     pid: Option<i32>,
@@ -67,6 +69,7 @@ pub(crate) struct Turn(Option<&'static Floor>);
 impl Drop for Turn {
     fn drop(&mut self) {
         if let Some(floor) = self.0 {
+            crate::person::approval_ends();
             floor.lock().acting -= 1;
             floor.changed.notify_all();
         }
@@ -227,22 +230,30 @@ pub(crate) fn click(element: &AXElement) -> Result<(), String> {
 /// Ask before a click at a position. What cannot be read there counts as risky.
 pub(crate) fn click_at(x: f64, y: f64) -> Result<(), String> {
     decide(|| match accessibility::element_at(x, y) {
-        Ok(found) => press(&AXElement::new(found)),
+        Ok(found) => {
+            let found = AXElement::new(found);
+            press(&found).or_else(|| nameless(&found))
+        }
         Err(_) => Some(Action {
             text: format!("click at {x}, {y}, where it cannot read what is there"),
-            pid: None,
-            button: None,
+            ..Action::default()
         }),
     })
 }
 
 /// Ask before a click at the middle of `element`, if something else lies there.
+/// About `element` itself the caller has asked already.
 pub(crate) fn click_in_place_of(element: &AXElement, x: f64, y: f64) -> Result<(), String> {
     if current().is_none() {
         return Ok(());
     }
     match accessibility::element_at(x, y).map(AXElement::new) {
-        Ok(there) if press(&there) == press(element) => Ok(()),
+        Ok(there)
+            if same(&pressed(&there), &pressed(element))
+                && (press(&there).is_none() || press(element).is_some()) =>
+        {
+            Ok(())
+        }
         _ => click_at(x, y),
     }
 }
@@ -253,7 +264,7 @@ pub(crate) fn drag(from: (f64, f64), to: (f64, f64)) -> Result<(), String> {
     click_at(from.0, from.1)?;
     decide(|| {
         let there = AXElement::new(accessibility::element_at(to.0, to.1).ok()?);
-        let target = press(&there).or_else(|| labelled(&there, &there, is_trash))?;
+        let target = press(&there)?;
         Some(Action {
             text: target.text.replacen("click", "drop something on", 1),
             ..target
@@ -266,8 +277,7 @@ pub(crate) fn quit(app: &str) -> Result<(), String> {
     decide(|| {
         Some(Action {
             text: format!("quit {}", shown(app)),
-            pid: None,
-            button: None,
+            ..Action::default()
         })
     })
 }
@@ -279,7 +289,7 @@ pub(crate) fn keys(pid: i32, keys: &str) -> Result<(), String> {
             Some(Action {
                 text: format!("press {} in {}", shown(keys), app_named(pid).0),
                 pid: Some(pid),
-                button: None,
+                ..Action::default()
             })
         });
     }
@@ -335,49 +345,106 @@ fn menu_choice(menu_bar: AXElement) -> Option<AXElement> {
     chosen
 }
 
-fn is_trash(label: &str) -> bool {
-    matches!(label.trim().to_lowercase().as_str(), "trash" | "bin")
-}
-
 /// In a text field the keys write; they do not press it.
 fn takes_text(role: Option<&str>) -> bool {
     matches!(role, Some("AXTextField" | "AXTextArea" | "AXComboBox"))
 }
 
-/// The risky press a click on `element` would make.
-fn press(element: &AXElement) -> Option<Action> {
-    let mut target = element.clone();
-    // A click on the text or picture in a button presses the button.
-    for _ in 0..4 {
-        if !matches!(
-            target.role().as_deref(),
-            Some("AXStaticText" | "AXImage" | "AXGroup")
-        ) {
-            break;
-        }
-        let Ok(parent) = accessibility::get_attribute(target.element, "AXParent") else {
-            break;
-        };
-        target = AXElement::new(parent as AXUIElementRef);
-    }
-    labelled(element, &target, is_destructive_element)
+/// Parts of a window that are not buttons: a click there moves the focus or
+/// selects, and many controls share one.
+fn is_place(role: &str) -> bool {
+    takes_text(Some(role))
+        || matches!(
+            role,
+            "AXApplication"
+                | "AXWindow"
+                | "AXSheet"
+                | "AXDrawer"
+                | "AXWebArea"
+                | "AXScrollArea"
+                | "AXScrollBar"
+                | "AXSplitGroup"
+                | "AXSplitter"
+                | "AXTabGroup"
+                | "AXToolbar"
+                | "AXMenuBar"
+                | "AXList"
+                | "AXTable"
+                | "AXOutline"
+                | "AXBrowser"
+                | "AXColumn"
+                | "AXRow"
+                | "AXCell"
+                | "AXSlider"
+                | "AXValueIndicator"
+        )
 }
 
-/// A click on `element`, which presses `target`, if the name of either is `risky`.
-fn labelled(element: &AXElement, target: &AXElement, risky: fn(&str) -> bool) -> Option<Action> {
-    let label = [element, target].into_iter().find_map(|e| {
-        [e.title(), e.description(), e.label()]
-            .into_iter()
-            .flatten()
-            .find(|label| risky(label))
-    })?;
-    let pid = accessibility::get_element_pid(element.element).ok();
+fn same(a: &AXElement, b: &AXElement) -> bool {
+    accessibility::same_element(a.element, b.element)
+}
+
+/// What a click on `element` presses: a click on the text or picture in a button
+/// presses the button. Without a button around it, it is `element` itself.
+fn pressed(element: &AXElement) -> AXElement {
+    let mut at = element.clone();
+    for _ in 0..4 {
+        match at.role().as_deref() {
+            Some("AXStaticText" | "AXImage" | "AXGroup") => {}
+            Some(role) if !is_place(role) => return at,
+            _ => break,
+        }
+        let Ok(parent) = accessibility::get_attribute(at.element, "AXParent") else {
+            break;
+        };
+        at = AXElement::new(parent as AXUIElementRef);
+    }
+    element.clone()
+}
+
+/// The names of an element. Of a text, its words are the name.
+fn names(element: &AXElement) -> [Option<String>; 4] {
+    let words = || (element.role().as_deref() == Some("AXStaticText")).then(|| element.value());
+    [
+        element.title(),
+        element.description(),
+        element.label(),
+        words().flatten(),
+    ]
+}
+
+/// The risky press a click on `element` would make.
+fn press(element: &AXElement) -> Option<Action> {
+    let target = pressed(element);
+    let name = [element, &target]
+        .into_iter()
+        .flat_map(names)
+        .flatten()
+        .find(|name| is_destructive_element(name))?;
+    Some(click_on(target, &shown(&name), name))
+}
+
+/// A click at a position on something that does not tell what it is.
+fn nameless(element: &AXElement) -> Option<Action> {
+    let target = pressed(element);
+    let names: Vec<_> = [element, &target].into_iter().flat_map(names).collect();
+    tells_nothing(element.role().as_deref(), &names)
+        .then(|| click_on(target, "something without a name", String::new()))
+}
+
+fn tells_nothing(role: Option<&str>, names: &[Option<String>]) -> bool {
+    !role.is_some_and(is_place) && names.iter().flatten().all(|name| name.trim().is_empty())
+}
+
+fn click_on(target: AXElement, what: &str, name: String) -> Action {
+    let pid = accessibility::get_element_pid(target.element).ok();
     let app = pid.map_or_else(|| "an unknown app".into(), |pid| app_named(pid).0);
-    Some(Action {
-        text: format!("click {} in {app}", shown(&label)),
+    Action {
+        text: format!("click {what} in {app}"),
+        name,
         pid,
-        button: Some(Button(target.clone())),
-    })
+        button: Some(Button(target)),
+    }
 }
 
 fn script(tool: &str, args: &Value) -> Option<Action> {
@@ -399,8 +466,7 @@ fn script(tool: &str, args: &Value) -> Option<Action> {
     };
     Some(Action {
         text: format!("{verb} {}{place}", shown(&words)),
-        pid: None,
-        button: None,
+        ..Action::default()
     })
 }
 

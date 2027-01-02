@@ -118,6 +118,11 @@ pub(crate) fn just_approved() {
     APPROVED.set(Some(Instant::now()));
 }
 
+/// The next call of this thread meets the person again.
+pub(crate) fn approval_ends() {
+    APPROVED.set(None);
+}
+
 /// Whether the last input came before the approval. The key that ends a password
 /// comes up a moment after it.
 fn belongs_to_approval(input: Input) -> bool {
@@ -399,6 +404,16 @@ mod tests {
         pretend(0.2, false, |_| true);
         APPROVED.set(Instant::now().checked_sub(std::time::Duration::from_secs(5)));
         assert!(check(None).is_err(), "input after the approval is a person");
+    }
+
+    #[test]
+    fn an_approval_ends_with_its_call() {
+        pretend(0.2, false, |_| true);
+        crate::approval::tests::pretend_answer(|_| Ok(()));
+        let turn = crate::approval::begin("ax_exec", &json!({"command": "ls"})).unwrap();
+        assert!(check(None).is_ok(), "the approved call goes on");
+        drop(turn);
+        assert!(check(None).is_err(), "the next call meets a person");
     }
 
     #[test]
