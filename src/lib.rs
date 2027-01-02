@@ -31,6 +31,7 @@ pub mod watch;
 mod accessibility;
 mod actions;
 mod app;
+mod approval;
 pub mod blackbox;
 mod cache;
 pub mod copilot;
