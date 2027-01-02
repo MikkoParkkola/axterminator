@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.2] - 2027-01-02
+
+### Security
+- A name, title or message that a tool puts into an AppleScript can no longer run as a script. A double quote in it ended the text, and the rest ran as a command with your rights, also in safe mode, which blocks commands. This concerned `ax_notify`, `ax_app_launch`, `ax_undo`, the window tools and the lookup of an app by bundle identifier.
+
 ## [0.13.1] - 2026-12-31
 
 Version 0.13.0 was tagged but never published.

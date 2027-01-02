@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 use std::process::Command;
 
+use crate::app::applescript_quoted;
 use crate::mcp::annotations;
 use crate::mcp::protocol::{Tool, ToolCallResult};
 
@@ -211,7 +212,10 @@ fn handle_app(args: &Value) -> ToolCallResult {
     let result = match action {
         "launch" => Command::new("open").args(["-a", app]).output(),
         "quit" => Command::new("osascript")
-            .args(["-e", &format!("tell app \"{app}\" to quit")])
+            .args([
+                "-e",
+                &format!("tell app {} to quit", applescript_quoted(app)),
+            ])
             .output(),
         _ => return ToolCallResult::error("action must be 'launch' or 'quit'"),
     };
@@ -236,8 +240,12 @@ fn handle_notify(args: &Value) -> ToolCallResult {
         .get("sound")
         .and_then(|v| v.as_str())
         .unwrap_or("default");
-    let script =
-        format!("display notification \"{message}\" with title \"{title}\" sound name \"{sound}\"");
+    let script = format!(
+        "display notification {} with title {} sound name {}",
+        applescript_quoted(message),
+        applescript_quoted(title),
+        applescript_quoted(sound)
+    );
     match Command::new("osascript").args(["-e", &script]).output() {
         Ok(out) if out.status.success() => ToolCallResult::ok(json!({"notified":true}).to_string()),
         Ok(out) => ToolCallResult::error(format!(
