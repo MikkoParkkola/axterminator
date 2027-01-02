@@ -100,6 +100,12 @@ struct WhatsNew {
 
 static WHATS_NEW: &[WhatsNew] = &[
     WhatsNew {
+        version: SemVer(0, 14, 0),
+        items: &[
+            "A risky action, such as a command or a click on Delete, asks for your fingerprint or Mac password",
+        ],
+    },
+    WhatsNew {
         version: SemVer(0, 13, 2),
         items: &[
             "Security: text an agent sends to a notification, app or window tool can no longer run as a script",
