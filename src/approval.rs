@@ -3,58 +3,177 @@
 //! The agent cannot give either, and unlike a dialog no program can press it.
 //! Only the MCP server asks: on the command line the person types the command.
 
+use std::io::Read;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
-use std::sync::{Condvar, Mutex};
+use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+use serde::Deserialize;
 use serde_json::Value;
 
+use crate::AXElement;
+use crate::accessibility::{self, AXUIElementRef};
+use crate::mcp::elicitation::is_destructive_element;
 use crate::mcp::protocol::ToolCallResult;
+
+/// How long the prompt stays open, and how long it waits for a running action.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// What the person is asked about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Action {
     /// Completes "axterminator is trying to …".
     text: String,
-    /// The app acted on; `None` for a command, whose target cannot be known.
+    /// The app acted on; `None` if it cannot be known, as for a command. Only an
+    /// approval of scripts covers that, since a script can do anything.
     pid: Option<i32>,
+    /// The button pressed: another one with the same name is another action.
+    button: Option<Button>,
 }
+
+#[derive(Debug, Clone)]
+struct Button(AXElement);
+
+impl PartialEq for Button {
+    fn eq(&self, other: &Self) -> bool {
+        accessibility::same_element(self.0.element, other.0.element)
+    }
+}
+
+impl Eq for Button {}
+
+// ---------------------------------------------------------------------------
+// One question at a time, and nothing else moves meanwhile
+// ---------------------------------------------------------------------------
 
 #[derive(Debug, Default)]
 struct Floor {
-    state: Mutex<()>,
+    state: Mutex<FloorState>,
     changed: Condvar,
 }
 
-struct Turn;
+#[derive(Debug, Default)]
+struct FloorState {
+    /// Tool calls that are changing something now.
+    acting: usize,
+    asking: bool,
+}
 
-impl Floor {
-    fn enter(&'static self) -> Result<Turn, String> {
-        Ok(Turn)
-    }
-    fn open_question(&'static self, _wait: Duration) -> Result<Turn, String> {
-        Ok(Turn)
+/// Held by a tool call while it may change something.
+#[derive(Debug)]
+pub(crate) struct Turn(Option<&'static Floor>);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        if let Some(floor) = self.0 {
+            floor.lock().acting -= 1;
+            floor.changed.notify_all();
+        }
     }
 }
 
-#[derive(Debug, Default)]
+/// Held while the prompt is open.
+struct Question(&'static Floor);
+
+impl Drop for Question {
+    fn drop(&mut self) {
+        self.0.lock().asking = false;
+    }
+}
+
+const OPEN: &str = "the person at this Mac is being asked about another action. Try again later.";
+
+impl Floor {
+    fn lock(&self) -> MutexGuard<'_, FloorState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn enter(&'static self) -> Result<Turn, String> {
+        let mut state = self.lock();
+        if state.asking {
+            return Err(OPEN.into());
+        }
+        state.acting += 1;
+        Ok(Turn(Some(self)))
+    }
+
+    /// Called by the one action that has to ask, so one turn is its own.
+    fn open_question(&'static self, patience: Duration) -> Result<Question, String> {
+        let mut state = self.lock();
+        if state.asking {
+            return Err(OPEN.into());
+        }
+        state.asking = true;
+        // From here on `Question` clears the flag, also on the way out.
+        drop(state);
+        let question = Question(self);
+        let (state, waited) = self
+            .changed
+            .wait_timeout_while(self.lock(), patience, |s| s.acting > 1)
+            .unwrap_or_else(|e| e.into_inner());
+        drop(state);
+        if waited.timed_out() {
+            return Err("another action is still running. Try again later.".into());
+        }
+        Ok(question)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Approval given beforehand, for runs nobody watches
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct Allowed {
+    /// Bundle identifiers of apps in which nothing is asked.
     apps: Vec<String>,
+    /// Commands and scripts run without a question.
     scripts: bool,
 }
 
 impl Allowed {
-    fn read(_path: &Path, _owner: u32) -> Self {
-        Self {
-            apps: vec!["com.apple.finder".into()],
-            scripts: true,
-        }
+    /// The file counts only if nobody but `owner` can write it or its folder.
+    /// Anything else, a mistake in it included, approves nothing.
+    fn read(path: &Path, owner: u32) -> Self {
+        // Do not follow a link, and do not wait for the other end of a pipe.
+        const O_NOFOLLOW_NONBLOCK: i32 = 0x0100 | 0x0004;
+        let safe = |m: &std::fs::Metadata| m.uid() == owner && m.mode() & 0o022 == 0;
+        let text = || {
+            let folder = path.parent()?.symlink_metadata().ok()?;
+            let mut file = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(O_NOFOLLOW_NONBLOCK)
+                .open(path)
+                .ok()?;
+            let meta = file.metadata().ok()?;
+            if !(folder.is_dir() && safe(&folder) && meta.is_file() && safe(&meta)) {
+                return None;
+            }
+            let mut text = String::new();
+            file.read_to_string(&mut text).ok()?;
+            Some(text)
+        };
+        text()
+            .and_then(|t| toml::from_str(&t).ok())
+            .unwrap_or_default()
     }
-    fn covers(&self, _app: Option<Option<&str>>) -> bool {
-        true
+
+    /// `None` is a command; `Some(None)` an app without an identifier.
+    fn covers(&self, app: Option<Option<&str>>) -> bool {
+        match app {
+            None => self.scripts,
+            Some(id) => id.is_some_and(|id| self.apps.iter().any(|a| a == id)),
+        }
     }
 }
 
+// ---------------------------------------------------------------------------
+// The decision
+// ---------------------------------------------------------------------------
+
+/// Where the answers come from: the prompt, or a test.
 #[derive(Clone, Copy)]
 struct Scene {
     floor: &'static Floor,
@@ -63,26 +182,344 @@ struct Scene {
 }
 
 impl Scene {
-    fn decide(&self, _look: impl Fn() -> Option<Action>) -> Result<(), String> {
+    /// Ask about the action `look` finds, if it finds one. It looks again after
+    /// the answer: the app may have changed while the prompt was open.
+    fn decide(&self, look: impl Fn() -> Option<Action>) -> Result<(), String> {
+        let Some(action) = look() else {
+            return Ok(());
+        };
+        let refused = |why: &str| format!("Not approved: {}. {why}", action.text);
+        let app = action.pid.map(|pid| app_named(pid).1);
+        if (self.allowed)().covers(app.as_ref().map(Option::as_deref)) {
+            return Ok(());
+        }
+        let question = self.floor.open_question(PATIENCE);
+        let _question = question.map_err(|e| refused(&e))?;
+        (self.ask)(&action.text).map_err(|e| refused(&e))?;
+        if look().as_ref() != Some(&action) {
+            return Err(refused("The target changed while the question was open."));
+        }
+        crate::person::just_approved();
         Ok(())
     }
 }
 
-fn begin(_tool: &str, _args: &Value) -> Result<Turn, ToolCallResult> {
-    Ok(Turn)
+fn decide(look: impl Fn() -> Option<Action>) -> Result<(), String> {
+    current().map_or(Ok(()), |scene| scene.decide(look))
 }
 
-fn script(_tool: &str, _args: &Value) -> Option<Action> {
-    None
+/// Take a turn for a tool call, and ask first if it runs a command. Keep the
+/// turn until the call has finished.
+pub(crate) fn begin(tool: &str, args: &Value) -> Result<Turn, ToolCallResult> {
+    let Some(scene) = current().filter(|_| crate::person::acts(tool, args)) else {
+        return Ok(Turn(None));
+    };
+    let turn = scene.floor.enter().map_err(|e| format!("Refused: {e}"));
+    turn.and_then(|turn| scene.decide(|| script(tool, args)).map(|()| turn))
+        .map_err(ToolCallResult::error)
 }
 
-fn risky_keys(_keys: &str) -> bool {
-    false
+/// Ask before a click on a button such as "Delete".
+pub(crate) fn click(element: &AXElement) -> Result<(), String> {
+    decide(|| press(element))
 }
 
-fn presses_button(_keys: &str) -> bool {
-    false
+/// Ask before a click at a position. What cannot be read there counts as risky.
+pub(crate) fn click_at(x: f64, y: f64) -> Result<(), String> {
+    decide(|| match accessibility::element_at(x, y) {
+        Ok(found) => press(&AXElement::new(found)),
+        Err(_) => Some(Action {
+            text: format!("click at {x}, {y}, where it cannot read what is there"),
+            pid: None,
+            button: None,
+        }),
+    })
 }
+
+/// Ask before a click at the middle of `element`, if something else lies there.
+pub(crate) fn click_in_place_of(element: &AXElement, x: f64, y: f64) -> Result<(), String> {
+    if current().is_none() {
+        return Ok(());
+    }
+    match accessibility::element_at(x, y).map(AXElement::new) {
+        Ok(there) if press(&there) == press(element) => Ok(()),
+        _ => click_at(x, y),
+    }
+}
+
+/// Ask before an app is told to quit.
+pub(crate) fn quit(app: &str) -> Result<(), String> {
+    decide(|| {
+        Some(Action {
+            text: format!("quit {}", shown(app)),
+            pid: None,
+            button: None,
+        })
+    })
+}
+
+/// Ask before Cmd+Q and Cmd+Delete, and before a key that presses a risky button.
+pub(crate) fn keys(pid: i32, keys: &str) -> Result<(), String> {
+    if risky_keys(keys) {
+        return decide(|| {
+            Some(Action {
+                text: format!("press {} in {}", shown(keys), app_named(pid).0),
+                pid: Some(pid),
+                button: None,
+            })
+        });
+    }
+    if presses_button(keys) {
+        return button_key(pid, split_keys(keys).0 != "space");
+    }
+    Ok(())
+}
+
+/// Ask before Return or Space if it would press a risky button in the app. Both
+/// press the button with the focus, Return also the default one of the window.
+pub(crate) fn button_key(pid: i32, is_return: bool) -> Result<(), String> {
+    decide(|| {
+        let app = AXElement::new(accessibility::create_application_element(pid).ok()?);
+        let inner = |of: &AXElement, attribute| {
+            let found = accessibility::get_attribute(of.element, attribute).ok()?;
+            Some(AXElement::new(found as AXUIElementRef))
+        };
+        let focused = inner(&app, "AXFocusedUIElement")
+            .filter(|e| !takes_text(e.role().as_deref()))
+            .and_then(|e| press(&e));
+        if focused.is_some() || !is_return {
+            return focused;
+        }
+        let window = inner(&app, "AXFocusedWindow")?;
+        press(&inner(&window, "AXDefaultButton")?)
+    })
+}
+
+// ---------------------------------------------------------------------------
+// What is risky
+// ---------------------------------------------------------------------------
+
+/// In a text field the keys write; they do not press it.
+fn takes_text(role: Option<&str>) -> bool {
+    matches!(role, Some("AXTextField" | "AXTextArea" | "AXComboBox"))
+}
+
+/// The risky press a click on `element` would make.
+fn press(element: &AXElement) -> Option<Action> {
+    let mut target = element.clone();
+    // A click on the text or picture in a button presses the button.
+    for _ in 0..4 {
+        if !matches!(
+            target.role().as_deref(),
+            Some("AXStaticText" | "AXImage" | "AXGroup")
+        ) {
+            break;
+        }
+        let Ok(parent) = accessibility::get_attribute(target.element, "AXParent") else {
+            break;
+        };
+        target = AXElement::new(parent as AXUIElementRef);
+    }
+    let risky = |e: &AXElement| {
+        [e.title(), e.description(), e.label()]
+            .into_iter()
+            .flatten()
+            .find(|label| is_destructive_element(label))
+    };
+    let label = risky(element).or_else(|| risky(&target))?;
+    let pid = accessibility::get_element_pid(element.element).ok();
+    let app = pid.map_or_else(|| "an unknown app".into(), |pid| app_named(pid).0);
+    Some(Action {
+        text: format!("click {} in {app}", shown(&label)),
+        pid,
+        button: Some(Button(target)),
+    })
+}
+
+fn script(tool: &str, args: &Value) -> Option<Action> {
+    // The field named here is the one the tool runs.
+    let (verb, field) = match tool {
+        "ax_run_script" => ("run the script", "script"),
+        "ax_exec" => ("run the command", "command"),
+        "ax_term_start" => ("open a terminal with", "command"),
+        "ax_term_send" => ("type in a terminal", "input"),
+        _ => return None,
+    };
+    let words = args[field]
+        .as_str()
+        .map_or_else(|| args.to_string(), str::to_owned);
+    let folder = args["cwd"]
+        .as_str()
+        .map(|cwd| format!(" in the folder {}", shown(cwd)))
+        .unwrap_or_default();
+    Some(Action {
+        text: format!("{verb} {}{folder}", shown(&words)),
+        pid: None,
+        button: None,
+    })
+}
+
+/// Text from an app or agent, in quotes on one line. The prompt has little room,
+/// so the middle of a long text is left out, and the gap says so.
+fn shown(text: &str) -> String {
+    const SIDE: usize = 150;
+    let chars: Vec<char> = text.escape_debug().collect();
+    let hidden = chars.len().saturating_sub(2 * SIDE);
+    if hidden == 0 {
+        return format!("\"{}\"", chars.iter().collect::<String>());
+    }
+    let start: String = chars[..SIDE].iter().collect();
+    let end: String = chars[chars.len() - SIDE..].iter().collect();
+    format!("\"{start}\" [{hidden} more characters] \"{end}\"")
+}
+
+fn split_keys(keys: &str) -> (String, Vec<String>) {
+    let mut parts: Vec<String> = keys.split('+').map(|k| k.trim().to_lowercase()).collect();
+    (parts.pop().unwrap_or_default(), parts)
+}
+
+fn risky_keys(keys: &str) -> bool {
+    let (key, modifiers) = split_keys(keys);
+    modifiers.iter().any(|m| m == "cmd" || m == "command")
+        && matches!(
+            key.as_str(),
+            "q" | "delete" | "backspace" | "forwarddelete" | "forward_delete"
+        )
+}
+
+fn presses_button(keys: &str) -> bool {
+    matches!(split_keys(keys).0.as_str(), "return" | "enter" | "space")
+}
+
+// ---------------------------------------------------------------------------
+// macOS
+// ---------------------------------------------------------------------------
+
+/// The app's name and bundle identifier.
+fn app_named(pid: i32) -> (String, Option<String>) {
+    use objc::runtime::{Class, Object};
+    use objc::{msg_send, sel, sel_impl};
+
+    let text = |s: *mut Object| {
+        use core_foundation::base::TCFType;
+        use core_foundation::string::{CFString, CFStringRef};
+        // SAFETY: `s` is nil or an NSString, which is also a CFString.
+        (!s.is_null())
+            .then(|| unsafe { CFString::wrap_under_get_rule(s as CFStringRef) }.to_string())
+    };
+    let found = objc::rc::autoreleasepool(|| {
+        let class = Class::get("NSRunningApplication")?;
+        // SAFETY: documented selectors with matching types; nil is checked.
+        unsafe {
+            let app: *mut Object = msg_send![class, runningApplicationWithProcessIdentifier: pid];
+            if app.is_null() {
+                return None;
+            }
+            let id: *mut Object = msg_send![app, bundleIdentifier];
+            let name: *mut Object = msg_send![app, localizedName];
+            Some((text(name), text(id)))
+        }
+    });
+    let (name, id) = found.unwrap_or_default();
+    (name.unwrap_or_else(|| format!("process {pid}")), id)
+}
+
+#[cfg(not(test))]
+mod live {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+
+    use objc::runtime::{BOOL, Class, Object, YES};
+    use objc::{msg_send, sel, sel_impl};
+
+    use super::{Allowed, Floor, FloorState, PATIENCE, Scene};
+
+    #[link(name = "LocalAuthentication", kind = "framework")]
+    unsafe extern "C" {}
+
+    const ALLOWED_FILE: &str = "/Library/Application Support/axterminator/approved.toml";
+
+    static ENFORCED: AtomicBool = AtomicBool::new(false);
+    static FLOOR: Floor = Floor {
+        state: std::sync::Mutex::new(FloorState {
+            acting: 0,
+            asking: false,
+        }),
+        changed: std::sync::Condvar::new(),
+    };
+
+    /// Ask from now on. The MCP server calls it.
+    pub(crate) fn enforce() {
+        ENFORCED.store(true, Ordering::Relaxed);
+    }
+
+    pub(super) fn current() -> Option<Scene> {
+        ENFORCED.load(Ordering::Relaxed).then_some(Scene {
+            floor: &FLOOR,
+            ask,
+            allowed: || Allowed::read(std::path::Path::new(ALLOWED_FILE), 0),
+        })
+    }
+
+    /// Touch ID, Apple Watch or the Mac password, asked by macOS itself.
+    fn ask(action: &str) -> Result<(), String> {
+        /// `LAPolicyDeviceOwnerAuthentication`
+        const POLICY: isize = 2;
+        const NO_WAY: &str = "This Mac cannot ask for a fingerprint or password now.";
+
+        use core_foundation::base::TCFType;
+        let reason = core_foundation::string::CFString::new(action);
+        let (tell, answer) = mpsc::channel();
+        let reply = block::ConcreteBlock::new(move |ok: BOOL, error: *mut Object| {
+            // SAFETY: `error` is nil or an NSError.
+            let code: isize = if error.is_null() {
+                0
+            } else {
+                unsafe { msg_send![error, code] }
+            };
+            let _ = tell.send((ok == YES, code));
+        })
+        .copy();
+
+        objc::rc::autoreleasepool(|| {
+            let class = Class::get("LAContext").ok_or(NO_WAY)?;
+            // SAFETY: documented selectors with matching types. A CFString is an
+            // NSString. The context copies the block, and lives until `release`.
+            unsafe {
+                let context: *mut Object = msg_send![class, new];
+                let no_error = std::ptr::null_mut::<*mut Object>();
+                let can: BOOL = msg_send![context, canEvaluatePolicy: POLICY error: no_error];
+                let outcome = if can == YES {
+                    let text = reason.as_concrete_TypeRef() as *mut Object;
+                    let () = msg_send![context, evaluatePolicy: POLICY
+                                                localizedReason: text
+                                                reply: &*reply];
+                    answer.recv_timeout(PATIENCE).ok()
+                } else {
+                    Some((false, 0))
+                };
+                let () = msg_send![context, invalidate];
+                let () = msg_send![context, release];
+                match outcome {
+                    Some((true, _)) => Ok(()),
+                    Some((false, -1)) => Err("The fingerprint or password was wrong.".into()),
+                    Some((false, -2)) => Err("The person at this Mac said no.".into()),
+                    Some(_) => Err(NO_WAY.into()),
+                    None => Err("Nobody answered within 60 seconds.".into()),
+                }
+            }
+        })
+    }
+}
+#[cfg(not(test))]
+use live::current;
+#[cfg(not(test))]
+pub(crate) use live::enforce;
+
+#[cfg(test)]
+pub(crate) fn enforce() {}
+#[cfg(test)]
+use tests::current;
 
 #[cfg(test)]
 #[path = "approval_tests.rs"]

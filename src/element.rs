@@ -137,6 +137,7 @@ impl AXElement {
 
     /// Right-click — returns `AXResult`.
     pub fn right_click_native(&self, mode: ActionMode) -> AXResult<()> {
+        crate::approval::click(self).map_err(AXError::ActionFailed)?;
         self.perform_show_menu(mode)
     }
 
@@ -177,6 +178,7 @@ impl AXElement {
     /// falls back transparently to a coordinate-based CGEvent click at the
     /// element's center.
     fn perform_click_native(&self, mode: ActionMode) -> AXResult<()> {
+        crate::approval::click(self).map_err(AXError::ActionFailed)?;
         self.check_person()?;
         let press_result = match mode {
             ActionMode::Background => perform_action(self.element, actions::AX_PRESS),
@@ -219,6 +221,8 @@ impl AXElement {
             .map_err(|()| AXError::ActionFailed("Failed to create CGEventSource".into()))?;
 
         let point = CGPoint::new(x + w / 2.0, y + h / 2.0);
+        crate::approval::click_in_place_of(self, point.x, point.y)
+            .map_err(AXError::ActionFailed)?;
 
         let down = CGEvent::new_mouse_event(
             source.clone(),
@@ -263,9 +267,15 @@ impl AXElement {
 
         // Type each character directly to the target PID
         for (typed, ch) in text.chars().enumerate() {
-            crate::person::check(Some(pid)).map_err(|e| {
-                AXError::ActionFailed(format!("{e} Characters typed so far: {typed}."))
-            })?;
+            let stopped =
+                |e| AXError::ActionFailed(format!("{e} Characters typed so far: {typed}."));
+            crate::person::check(Some(pid)).map_err(stopped)?;
+            // These keys press a button. Characters without a key of their own are
+            // sent with the key code of Space.
+            let is_return = matches!(ch, '\n' | '\r');
+            if is_return || char_to_keycode(ch).0 == char_to_keycode(' ').0 {
+                crate::approval::button_key(pid, is_return).map_err(stopped)?;
+            }
             self.type_character_to_pid(ch, &source, pid)?;
         }
 

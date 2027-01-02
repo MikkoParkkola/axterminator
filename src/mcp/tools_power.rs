@@ -208,6 +208,11 @@ fn handle_app(args: &Value) -> ToolCallResult {
         .get("action")
         .and_then(|v| v.as_str())
         .unwrap_or("launch");
+    if action == "quit"
+        && let Err(e) = crate::approval::quit(app)
+    {
+        return ToolCallResult::error(e);
+    }
     let result = match action {
         "launch" => Command::new("open").args(["-a", app]).output(),
         "quit" => Command::new("osascript")

@@ -7,7 +7,9 @@
 //! through System Events (`ax_undo`, a script) and events other programs post
 //! at the HID level do move it, and then count as a person: the safe error.
 
+use std::cell::Cell;
 use std::sync::OnceLock;
+use std::time::Instant;
 
 use core_foundation::base::{CFType, TCFType};
 use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
@@ -100,6 +102,32 @@ impl Input {
     }
 }
 
+/// Whether a tool call acts on the screen or runs a command.
+pub(crate) fn acts(tool: &str, args: &Value) -> bool {
+    reach(tool, args) != Reach::Nothing
+}
+
+thread_local! {
+    /// When the person last approved an action of this thread.
+    static APPROVED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// The keys of a password, or of the approval itself, must not pause the action
+/// they approve.
+pub(crate) fn just_approved() {
+    APPROVED.set(Some(Instant::now()));
+}
+
+/// Whether the last input came before the approval. The key that ends a password
+/// comes up a moment after it.
+fn belongs_to_approval(input: Input) -> bool {
+    const KEY_UP_SECS: f64 = 0.5;
+    !input.button_held
+        && APPROVED
+            .get()
+            .is_some_and(|at| input.idle_secs + KEY_UP_SECS >= at.elapsed().as_secs_f64())
+}
+
 /// The input, and whether the person works in the app with a given process id.
 type Scene = (Input, fn(i32) -> bool);
 
@@ -112,7 +140,7 @@ pub(crate) fn check(target: Option<i32>) -> Result<(), String> {
     let Some((input, in_use)) = current() else {
         return Ok(());
     };
-    if input.is_person() && target.is_none_or(in_use) {
+    if input.is_person() && !belongs_to_approval(input) && target.is_none_or(in_use) {
         return Err(format!(
             "{PAUSED} Try again when they have stopped, or work in an app they are not using."
         ));
@@ -265,8 +293,6 @@ use tests::current;
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-
     use super::*;
 
     thread_local! {
@@ -359,6 +385,20 @@ mod tests {
         assert!(check(None).is_err());
         pretend(3.0, false, |_| true);
         assert!(check(None).is_ok());
+    }
+
+    #[test]
+    fn the_password_of_an_approval_does_not_pause_the_approved_action() {
+        pretend(0.2, false, |_| true);
+        assert!(check(None).is_err());
+        just_approved();
+        assert!(check(None).is_ok());
+        pretend(0.2, true, |_| true);
+        assert!(check(None).is_err(), "a held mouse button is a person");
+
+        pretend(0.2, false, |_| true);
+        APPROVED.set(Instant::now().checked_sub(std::time::Duration::from_secs(5)));
+        assert!(check(None).is_err(), "input after the approval is a person");
     }
 
     #[test]

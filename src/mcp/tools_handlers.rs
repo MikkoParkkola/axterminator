@@ -167,16 +167,12 @@ pub(crate) fn handle_click(args: &Value, registry: &Arc<AppRegistry>) -> ToolCal
     };
     let mode_str = args["mode"].as_str().unwrap_or("background");
     let click_type = args["click_type"].as_str().unwrap_or("single");
-    let confirmed = args["confirm"].as_bool().unwrap_or(false);
     let mode = parse_action_mode(mode_str);
 
     registry
         .with_app(&app_name, |app| match app.find_native(&query, Some(100)) {
             Ok(el) => {
                 let destructive = is_element_destructive(&el);
-                if destructive && !confirmed {
-                    return destructive_gate_error(&query);
-                }
                 perform_click(&el, click_type, mode, &query, destructive)
             }
             Err(_) => ToolCallResult::error(format!("Element not found: '{query}'")),
@@ -197,14 +193,6 @@ fn is_element_destructive(el: &crate::AXElement) -> bool {
         .map(is_destructive_element)
         .unwrap_or(false);
     title_hit || desc_hit
-}
-
-/// Build the error returned when a destructive click is blocked.
-fn destructive_gate_error(query: &str) -> ToolCallResult {
-    ToolCallResult::error(format!(
-        "Destructive action detected: clicking '{query}'. \
-         Re-call ax_click with confirm=true to proceed."
-    ))
 }
 
 /// Execute the click and build the success response.
@@ -623,6 +611,8 @@ pub(crate) fn click_at_coordinates(x: i32, y: i32, click_type: &str) -> Result<(
     let point = CGPoint::new(f64::from(x), f64::from(y));
 
     let post_click = |down_type: CGEventType, up_type: CGEventType, btn: CGMouseButton| {
+        // Before each click: the first may have changed what lies there.
+        crate::approval::click_at(point.x, point.y)?;
         crate::person::check(None)?;
         let down = CGEvent::new_mouse_event(source.clone(), down_type, point, btn)
             .map_err(|()| "Failed to create mouse event".to_string())?;
@@ -779,65 +769,5 @@ mod tests {
     #[test]
     fn parse_action_mode_focus_recognised() {
         assert_eq!(parse_action_mode("focus"), crate::ActionMode::Focus);
-    }
-
-    // ------------------------------------------------------------------
-    // Destructive gate helpers
-    // ------------------------------------------------------------------
-
-    #[test]
-    fn destructive_gate_error_contains_query_and_confirm_hint() {
-        // GIVEN: a destructive element query
-        // WHEN: gate error is built
-        let result = destructive_gate_error("Delete All Files");
-        // THEN: error text names the query and the escape hatch
-        assert!(result.is_error);
-        let msg = result.text();
-        assert!(
-            msg.contains("Delete All Files"),
-            "query missing from: {msg}"
-        );
-        assert!(
-            msg.contains("confirm=true"),
-            "confirm hint missing from: {msg}"
-        );
-    }
-
-    #[test]
-    fn destructive_gate_error_is_error_result() {
-        // GIVEN/WHEN: any query
-        let result = destructive_gate_error("Reset");
-        // THEN: is_error flag is set
-        assert!(result.is_error);
-    }
-
-    #[test]
-    fn confirm_arg_false_is_treated_as_unconfirmed() {
-        // GIVEN: args with explicit confirm=false (same as absent)
-        let args = json!({"app": "x", "query": "q", "confirm": false});
-        // WHEN: confirm is extracted
-        let confirmed = args["confirm"].as_bool().unwrap_or(false);
-        // THEN: treated as not confirmed
-        assert!(!confirmed);
-    }
-
-    #[test]
-    fn confirm_arg_true_is_treated_as_confirmed() {
-        // GIVEN: args with explicit confirm=true
-        let args = json!({"app": "x", "query": "q", "confirm": true});
-        // WHEN: confirm is extracted
-        let confirmed = args["confirm"].as_bool().unwrap_or(false);
-        // THEN: treated as confirmed
-        assert!(confirmed);
-    }
-
-    #[test]
-    fn confirm_arg_absent_defaults_to_false() {
-        // GIVEN: args without a confirm field
-        let args = json!({"app": "x", "query": "q"});
-        // WHEN: confirm is extracted with default
-        let confirmed = args["confirm"].as_bool().unwrap_or(false);
-        // THEN: defaults to false (unconfirmed)
-        assert!(!confirmed);
     }
 }

@@ -103,10 +103,9 @@ default and are not covered by the accessibility permission.
 
 ### Security
 
-`ax_click` refuses to click an element whose label reads destructive (delete,
-remove, quit, and similar) unless the call sets `confirm=true`. That flag is a
-tool argument the calling agent sets itself, not a prompt to you, and no other
-tool has such a gate. Every mutating call is appended to
+Commands, scripts and risky clicks and keys wait for the fingerprint or password
+of the person at the Mac, asked by macOS. The README lists what is asked, what is
+not, and how to approve unattended runs. Every mutating call is appended to
 `~/.local/share/axterminator/audit.jsonl`. `AXTERMINATOR_SECURITY_MODE=safe`
 blocks `ax_exec` and `ax_run_script`; `sandboxed` allows read-only tools only.
 HTTP transport binds `127.0.0.1` and requires a bearer token unless started with

@@ -41,6 +41,7 @@ fn delete_in(pid: i32) -> Option<Action> {
     Some(Action {
         text: "click \"Delete\" in Finder".into(),
         pid: Some(pid),
+        button: None,
     })
 }
 
@@ -94,9 +95,11 @@ fn a_target_that_changed_during_the_question_is_refused() {
 #[test]
 fn other_actions_are_refused_while_the_question_is_open() {
     thread_local!(static FLOOR: Cell<Option<&'static Floor>> = const { Cell::new(None) });
+    thread_local!(static ASKED: Cell<bool> = const { Cell::new(false) });
     let mut scene = scene(yes);
     FLOOR.set(Some(scene.floor));
     scene.ask = |_| {
+        ASKED.set(true);
         let floor = FLOOR.get().unwrap();
         assert!(floor.enter().is_err(), "a second action got in");
         assert!(floor.open_question(Duration::ZERO).is_err());
@@ -105,6 +108,7 @@ fn other_actions_are_refused_while_the_question_is_open() {
     let own = scene.floor.enter().unwrap();
     assert!(scene.decide(|| delete_in(1)).is_ok());
     drop(own);
+    assert!(ASKED.get());
     assert!(scene.floor.enter().is_ok(), "the floor is free afterwards");
 }
 
@@ -129,11 +133,24 @@ fn the_question_waits_for_a_running_action() {
 #[test]
 fn every_script_tool_asks_with_its_command() {
     for (tool, args, expected) in [
-        ("ax_exec", json!({"command": "rm -rf build"}), "rm -rf build"),
-        ("ax_exec", json!({"command": "ls", "cwd": "/tmp/x"}), "/tmp/x"),
+        (
+            "ax_exec",
+            json!({"command": "rm -rf build"}),
+            "rm -rf build",
+        ),
+        (
+            "ax_exec",
+            json!({"command": "ls", "cwd": "/tmp/x"}),
+            "/tmp/x",
+        ),
         ("ax_run_script", json!({"script": "beep 2"}), "beep 2"),
         ("ax_term_start", json!({"command": "zsh -i"}), "zsh -i"),
         ("ax_term_send", json!({"input": "whoami\n"}), "whoami"),
+        (
+            "ax_exec",
+            json!({"script": "harmless", "input": "harmless", "command": "rm -rf build"}),
+            "rm -rf build",
+        ),
     ] {
         let action = script(tool, &args).unwrap_or_else(|| panic!("{tool} must ask"));
         assert!(action.text.contains(expected), "{tool}: {}", action.text);
@@ -152,15 +169,38 @@ fn every_script_tool_asks_with_its_command() {
 #[test]
 fn a_long_command_says_what_is_not_shown() {
     let command = format!("echo {}; rm -rf ~", "x".repeat(1000));
-    let text = script("ax_exec", &json!({"command": command})).unwrap().text;
+    let text = script("ax_exec", &json!({"command": command}))
+        .unwrap()
+        .text;
     assert!(text.chars().count() < 600, "{}", text.chars().count());
     assert!(text.contains("more characters"), "{text}");
     assert!(text.contains("rm -rf ~"), "the end is shown too: {text}");
 }
 
 #[test]
+fn only_a_word_that_starts_risky_counts() {
+    for label in [
+        "Delete…",
+        "Move to Trash and Delete",
+        "Auto-close",
+        "REMOVED",
+    ] {
+        assert!(is_destructive_element(label), "{label}");
+    }
+    for label in ["Get Information", "Platform", "Enclosed files"] {
+        assert!(!is_destructive_element(label), "{label}");
+    }
+}
+
+#[test]
 fn risky_shortcuts_are_recognised_however_written() {
-    for keys in ["cmd+q", "Command + Q", "cmd+delete", "shift+cmd+backspace", "cmd+opt+forwarddelete"] {
+    for keys in [
+        "cmd+q",
+        "Command + Q",
+        "cmd+delete",
+        "shift+cmd+backspace",
+        "cmd+opt+forwarddelete",
+    ] {
         assert!(risky_keys(keys), "{keys}");
     }
     for keys in ["q", "cmd+c", "delete", "ctrl+q", "cmd+shift+s"] {
@@ -170,6 +210,37 @@ fn risky_shortcuts_are_recognised_however_written() {
         assert!(presses_button(keys), "{keys}");
     }
     assert!(!presses_button("tab"));
+}
+
+#[test]
+fn another_button_with_the_same_name_is_another_action() {
+    use core_foundation::base::{CFRetain, TCFType};
+    use core_foundation::string::CFString;
+    // Any Core Foundation object can stand in: only its identity is compared.
+    let button = |id: i32| {
+        let object = CFString::new(&id.to_string());
+        // SAFETY: `object` is live; `AXElement` releases the reference taken here.
+        let element = unsafe { CFRetain(object.as_CFTypeRef()) };
+        Some(Action {
+            text: "click \"Delete\" in Finder".into(),
+            pid: Some(1),
+            button: Some(Button(AXElement::new(element as AXUIElementRef))),
+        })
+    };
+    assert!(scene(yes).decide(|| button(1)).is_ok());
+    let looks = Cell::new(1);
+    let refused = scene(yes).decide(|| {
+        looks.set(looks.get() + 1);
+        button(looks.get())
+    });
+    assert!(refused.unwrap_err().contains("The target changed"));
+}
+
+#[test]
+fn a_space_in_a_text_field_presses_nothing() {
+    assert!(takes_text(Some("AXTextField")));
+    assert!(!takes_text(Some("AXButton")));
+    assert!(!takes_text(None));
 }
 
 fn allowed_file(text: &str, mode: u32) -> (tempfile::TempDir, PathBuf, u32) {
@@ -193,7 +264,10 @@ fn the_file_counts_only_when_its_owner_alone_can_write_it() {
     assert!(!Allowed::read(&path, me + 1).scripts, "another owner");
 
     std::fs::set_permissions(dir.path(), PermissionsExt::from_mode(0o775)).unwrap();
-    assert!(!Allowed::read(&path, me).scripts, "a folder others can write");
+    assert!(
+        !Allowed::read(&path, me).scripts,
+        "a folder others can write"
+    );
     std::fs::set_permissions(dir.path(), PermissionsExt::from_mode(0o755)).unwrap();
 
     let link = dir.path().join("link.toml");
@@ -206,7 +280,10 @@ fn the_file_counts_only_when_its_owner_alone_can_write_it() {
         assert!(!Allowed::read(&path, me).scripts, "{mode:o}");
     }
     let (_dir, path, me) = allowed_file("scripts = true\nscript = 1\n", 0o644);
-    assert!(!Allowed::read(&path, me).scripts, "a typo must not pass unseen");
+    assert!(
+        !Allowed::read(&path, me).scripts,
+        "a typo must not pass unseen"
+    );
 }
 
 #[test]
@@ -227,4 +304,14 @@ fn the_file_answers_for_scripts_and_named_apps_only() {
     };
     let run = || script("ax_exec", &json!({"command": "ls"}));
     assert!(scene.decide(run).is_ok());
+}
+
+#[test]
+fn an_app_is_told_to_quit_only_after_a_yes() {
+    pretend_answer(|action| Err(format!("asked: {action}")));
+    let args = json!({"app": "No Such App", "action": "quit"});
+    let result = crate::mcp::tools_power::call_power_tool("ax_app_launch", &args, "");
+    assert!(result.is_error);
+    let text = format!("{result:?}");
+    assert!(text.contains("Not approved: quit"), "{text}");
 }

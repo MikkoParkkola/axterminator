@@ -77,6 +77,7 @@ pub(super) fn parse_and_post_key_event(pid: i32, keys: &str) -> Result<(), Strin
     let key_down = CGEvent::new_keyboard_event(source.clone(), key_code, true)
         .map_err(|()| "Failed to create key-down event".to_string())?;
     key_down.set_flags(flags);
+    crate::approval::keys(pid, keys)?;
     key_down.post_to_pid(pid);
 
     let key_up = CGEvent::new_keyboard_event(source, key_code, false)
@@ -233,6 +234,8 @@ pub(super) fn post_drag_event(from: (f64, f64), to: (f64, f64)) -> Result<(), St
     use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
     use core_graphics::geometry::CGPoint;
 
+    // A drag that ends where it began is a click.
+    crate::approval::click_at(from.0, from.1)?;
     crate::person::check(None)?;
     let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| "Failed to create CGEventSource".to_string())?;
