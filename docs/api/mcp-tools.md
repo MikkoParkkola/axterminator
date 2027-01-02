@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-AXTerminator v0.13.2 exposes 62 MCP tools with default features and 84 with
+AXTerminator v0.14.0 exposes 62 MCP tools with default features and 84 with
 `audio,camera,spaces,watch,context,docker,http-transport` enabled, plus 6
 resources, 4 resource templates and 10 guided prompts. Counts measured with
 `tools/list`, `resources/list` and `prompts/list` against the built binary.
@@ -18,7 +18,7 @@ you point an agent at this server.
 |------|-------------|-------------|
 | `ax_connect` | Connect to a running application by name, bundle ID, or PID | idempotent |
 | `ax_find` | Find a UI element by query string | readOnly |
-| `ax_click` | Click an element (background by default); refuses destructive-looking labels without `confirm=true` | action |
+| `ax_click` | Click an element (background by default); asks the person at the Mac before a destructive-looking label | action |
 | `ax_click_at` | Click at screen coordinates | action |
 | `ax_type` | Type text into an element (requires focus) | destructive |
 | `ax_set_value` | Set element value directly via AXValue attribute | destructive |
@@ -223,20 +223,30 @@ interactive program (a REPL, `ssh`, an installer) over several turns.
 | `cross-app-copy` | Copy data between two applications |
 | `analyze-app` | Detect patterns, infer state, suggest actions, audit accessibility |
 
-## Confirmation of Destructive Actions
+## Approval of Risky Actions
 
-One tool asks for confirmation: `ax_click` refuses to click an element whose
-title or description contains a destructive word (delete, remove, erase, quit,
-close, format, reset, clear, wipe, destroy, terminate, uninstall) and returns an
-error telling the caller to re-send with `confirm=true`. The confirmation is a
-tool argument, so the calling agent can satisfy it on its own; it is not a
-prompt to the human.
+macOS asks the person at the Mac for a fingerprint or password before:
 
-No other tool has a confirmation gate. `ax_exec`, `ax_fs_write`,
-`ax_fs_delete`, `ax_term_send` and the rest run on the first call. The server
-declares the MCP `elicitation` capability and the request builders exist in
-`src/mcp/elicitation.rs`, but nothing in the server calls them, so no
-`elicitation/create` request is ever sent.
+- a click, by any tool, on an element whose title, description or label has a word
+  that starts with delete, remove, erase, quit, close, format, reset, clear, wipe,
+  destroy, terminate, uninstall, revoke, empty or trash, or is bin
+- Return, Space or typed text that would press such a button, Cmd+Q, Cmd+Delete
+- `ax_app_launch` with the action `quit`
+- a click or drag that starts where no element can be read or on one without a
+  name, except a window, list or text field; a drag onto the Trash
+- every `ax_exec`, `ax_run_script`, `ax_term_start` and `ax_term_send`
+
+The call waits up to 60 seconds for the answer. Without a yes it returns an error
+that says `Not approved`, and the action is not done; text typed before it stays.
+Other calls that change something wait or are refused while a question is open.
+A `confirm` argument is ignored.
+
+`/Library/Application Support/axterminator/approved.toml` approves apps
+(`apps = ["com.apple.finder"]`) and commands (`scripts = true`) beforehand. It
+counts only if the file and its folder belong to root and nobody else can write
+them.
+
+`ax_fs_write`, `ax_fs_edit` and `ax_fs_delete` are not asked about.
 
 ## Tool Annotations
 

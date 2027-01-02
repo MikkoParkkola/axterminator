@@ -7,7 +7,9 @@
 //! through System Events (`ax_undo`, a script) and events other programs post
 //! at the HID level do move it, and then count as a person: the safe error.
 
+use std::cell::Cell;
 use std::sync::OnceLock;
+use std::time::Instant;
 
 use core_foundation::base::{CFType, TCFType};
 use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
@@ -100,6 +102,38 @@ impl Input {
     }
 }
 
+/// Whether a tool call acts on the screen or runs a command.
+pub(crate) fn acts(tool: &str, args: &Value) -> bool {
+    reach(tool, args) != Reach::Nothing
+}
+
+thread_local! {
+    /// When the person last approved an action of this thread.
+    static APPROVED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// The keys of a password, or of the approval itself, must not pause the action
+/// they approve.
+pub(crate) fn just_approved() {
+    APPROVED.set(Some(Instant::now()));
+}
+
+/// The next call of this thread meets the person again.
+pub(crate) fn approval_ends() {
+    APPROVED.set(None);
+}
+
+/// Whether the last input came before the approval. The key that ends a password
+/// comes up a moment after it.
+fn belongs_to_approval(input: Input) -> bool {
+    const KEY_UP_SECS: f64 = 0.5;
+    !input.button_held
+        && input.idle_secs.is_finite()
+        && APPROVED
+            .get()
+            .is_some_and(|at| input.idle_secs + KEY_UP_SECS >= at.elapsed().as_secs_f64())
+}
+
 /// The input, and whether the person works in the app with a given process id.
 type Scene = (Input, fn(i32) -> bool);
 
@@ -112,7 +146,7 @@ pub(crate) fn check(target: Option<i32>) -> Result<(), String> {
     let Some((input, in_use)) = current() else {
         return Ok(());
     };
-    if input.is_person() && target.is_none_or(in_use) {
+    if input.is_person() && !belongs_to_approval(input) && target.is_none_or(in_use) {
         return Err(format!(
             "{PAUSED} Try again when they have stopped, or work in an app they are not using."
         ));
@@ -265,8 +299,6 @@ use tests::current;
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-
     use super::*;
 
     thread_local! {
@@ -362,6 +394,38 @@ mod tests {
     }
 
     #[test]
+    fn the_password_of_an_approval_does_not_pause_the_approved_action() {
+        pretend(0.2, false, |_| true);
+        assert!(check(None).is_err());
+        just_approved();
+        assert!(check(None).is_ok());
+        pretend(0.2, true, |_| true);
+        assert!(check(None).is_err(), "a held mouse button is a person");
+
+        pretend(0.2, false, |_| true);
+        APPROVED.set(Instant::now().checked_sub(std::time::Duration::from_secs(5)));
+        assert!(check(None).is_err(), "input after the approval is a person");
+    }
+
+    #[test]
+    fn a_person_who_goes_on_working_after_the_yes_stops_the_action() {
+        pretend(0.2, true, |_| true);
+        crate::approval::tests::pretend_answer(|_| Ok(()));
+        let refused = crate::approval::begin("ax_exec", &json!({"command": "ls"})).unwrap_err();
+        assert!(refused.text().contains("\"paused\":true"));
+    }
+
+    #[test]
+    fn an_approval_ends_with_its_call() {
+        pretend(0.2, false, |_| true);
+        crate::approval::tests::pretend_answer(|_| Ok(()));
+        let turn = crate::approval::begin("ax_exec", &json!({"command": "ls"})).unwrap();
+        assert!(check(None).is_ok(), "the approved call goes on");
+        drop(turn);
+        assert!(check(None).is_err(), "the next call meets a person");
+    }
+
+    #[test]
     fn a_held_button_counts_however_long_it_rests() {
         pretend(60.0, true, |_| true);
         assert!(check(None).is_err());
@@ -369,6 +433,12 @@ mod tests {
 
     #[test]
     fn an_unreadable_clock_counts_as_a_person() {
+        for idle in [f64::NAN, f64::INFINITY] {
+            pretend(idle, false, |_| true);
+            just_approved();
+            assert!(check(None).is_err(), "{idle} after an approval");
+            approval_ends();
+        }
         for idle in [f64::NAN, -1.0, f64::INFINITY] {
             pretend(idle, false, |_| true);
             assert!(check(None).is_err(), "{idle}");

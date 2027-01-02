@@ -202,19 +202,31 @@ impl Server {
             let mut sink = std::io::sink();
             // A person may have come back before this thread started.
             let refusal = refusal.or_else(|| crate::person::refusal(&name, &args, &registry));
-            let tool_result = refusal.unwrap_or_else(|| {
-                let result = crate::person::mark(execute_tool_background(
-                    &name,
-                    &args,
-                    &registry,
-                    &workflows,
-                    &subscriptions,
-                    &mut sink,
-                ));
-                let outcome = if result.is_error { "error" } else { "ok" };
-                audit_to(&audit, &name, &args, outcome);
-                result
+            let turn = refusal.map_or_else(|| crate::approval::begin(&name, &args), Err);
+            // The task may have been cancelled while the person was asked.
+            let turn = turn.and_then(|turn| {
+                let store = tasks.lock().unwrap_or_else(|e| e.into_inner());
+                match store.get(&task_id) {
+                    Some(task) if task.info.status == task_status::WORKING => Ok(turn),
+                    _ => Err(ToolCallResult::error("The task was cancelled.")),
+                }
             });
+            let tool_result = turn.map_or_else(
+                |refused| refused,
+                |_turn| {
+                    let result = crate::person::mark(execute_tool_background(
+                        &name,
+                        &args,
+                        &registry,
+                        &workflows,
+                        &subscriptions,
+                        &mut sink,
+                    ));
+                    let outcome = if result.is_error { "error" } else { "ok" };
+                    audit_to(&audit, &name, &args, outcome);
+                    result
+                },
+            );
 
             let (final_status, message) = if tool_result.is_error {
                 (task_status::FAILED, "Tool returned an error".to_owned())
@@ -571,8 +583,10 @@ impl Server {
     /// 2. Security mode — blocks tools not permitted in the active mode.
     /// 3. App policy.
     /// 4. The person at the Mac — acting where they work waits.
-    /// 5. Execute the tool.
-    /// 6. Audit log — appends a record for every mutating tool call.
+    /// 5. Approval: a command waits for the person's fingerprint or password. A
+    ///    risky click or key asks later, once the element is known.
+    /// 6. Execute the tool.
+    /// 7. Audit log — appends a record for every mutating tool call.
     ///
     /// After any state-changing tool succeeds, the server also checks its
     /// subscription set and emits `notifications/resources/updated` for every
@@ -581,6 +595,11 @@ impl Server {
         if let Some(refusal) = self.refuse(name, args) {
             return refusal;
         }
+        // Gate 5: kept until the call has finished.
+        let _turn = match crate::approval::begin(name, args) {
+            Ok(turn) => turn,
+            Err(refused) => return refused,
+        };
         // Watch and workflow tools return before `call_tool`.
         // Ask here so those routes still raise the Accessibility prompt.
         // `call_tool` asks again for every other tool. One 30s slot means one prompt.
@@ -878,6 +897,28 @@ mod tests {
         assert!(plain.text().contains("\"paused\":true"), "{}", plain.text());
         let task = task_answer(&server, "ax_exec", args);
         assert!(task.text().contains("\"paused\":true"), "{}", task.text());
+    }
+
+    #[test]
+    fn a_command_without_approval_does_not_run() {
+        crate::approval::tests::pretend_answer(|_| Err("no".into()));
+        let dir = tempfile::tempdir().unwrap();
+        let made = dir.path().join("made");
+        let args = json!({
+            "command": format!("touch {}", made.display()),
+            "confirm": true
+        });
+        let mut server = Server::new();
+        server.security.mode = SecurityMode::Normal;
+        let answer = server.dispatch_tool("ax_exec", &args, &mut Vec::new());
+        assert!(answer.is_error);
+        assert!(answer.text().contains("Not approved"), "{}", answer.text());
+        assert!(!made.exists());
+
+        crate::approval::tests::pretend_answer(|_| Ok(()));
+        let answer = server.dispatch_tool("ax_exec", &args, &mut Vec::new());
+        assert!(!answer.is_error, "{}", answer.text());
+        assert!(made.exists());
     }
 
     #[test]

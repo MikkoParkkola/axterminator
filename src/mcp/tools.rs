@@ -196,10 +196,11 @@ fn tool_ax_click() -> Tool {
         description: "Click a UI element in background mode (no focus stealing).\n\
             Use mode=focus only when the element requires keyboard focus (e.g. text input).\n\
             \n\
-            SAFETY: When the target element contains a destructive keyword (delete, remove,\n\
-            erase, reset, clear, wipe, destroy, terminate, uninstall, revoke, format, quit,\n\
-            close), the tool returns an error instead of clicking. Re-call with confirm=true\n\
-            to proceed after verifying the action is intentional.",
+            SAFETY: When the label contains a destructive word (delete, remove, erase, reset,\n\
+            clear, wipe, destroy, terminate, uninstall, revoke, format, quit, close,\n\
+            empty, trash), macOS\n\
+            asks the person at the Mac for a fingerprint or password first, and the call\n\
+            waits up to 60 seconds. Without a yes nothing is clicked.",
         input_schema: json!({
             "type": "object",
             "properties": {
@@ -214,13 +215,6 @@ fn tool_ax_click() -> Tool {
                     "type": "string",
                     "enum": ["single", "double", "right"],
                     "default": "single"
-                },
-                "confirm": {
-                    "type": "boolean",
-                    "description": "Set to true to confirm a destructive action and bypass \
-                        the safety gate. Only use after explicitly verifying the action is \
-                        intentional.",
-                    "default": false
                 }
             },
             "required": ["app", "query"],

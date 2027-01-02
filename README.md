@@ -144,12 +144,49 @@ What this does not stop: a script that already runs, file changes through
 own shell. Keys that a script sends through System Events look like yours, so
 the agent then waits 3 seconds too.
 
+### Risky actions ask for your fingerprint
+
+When an agent wants to do something risky, macOS asks you for your fingerprint,
+Apple Watch or Mac password. The prompt says what will happen, for example
+*click "Delete" in Finder*. The agent cannot give this answer. It is asked:
+
+- before a click on a button or menu item with a word such as delete, remove,
+  erase, reset, quit, close, empty or trash in its name, and before Return, Space
+  or typed text that would press one
+- before Cmd+Q and Cmd+Delete, and before `ax_app_launch` quits an app
+- before a click or drag that starts where nothing can be read or on something
+  without a name, and before a drag onto the Trash
+- before every command and script: `ax_exec`, `ax_run_script`, `ax_term_start`
+  and `ax_term_send`
+
+A long command is shown with its middle left out, and the prompt says how many
+characters are missing. Say no if you do not know what they are.
+
+Each answer counts for that one action. If you say no, do not answer within 60
+seconds, or are logged in over SSH without a screen, the action does not happen.
+Other changes wait while the question is open. Commands you type yourself on the
+command line are not asked about.
+
+For runs nobody watches, say beforehand what may go ahead, in
+`/Library/Application Support/axterminator/approved.toml`:
+
+```toml
+apps = ["com.apple.finder"]   # no questions about clicks and keys in these apps
+scripts = true                # no questions about commands and scripts, nor about what
+                              # a script could do unseen: quit an app, click anywhere
+```
+
+The file and its folder must belong to root, and nobody else may be able to
+change them. Otherwise the file is ignored. Create them with `sudo`.
+
+What this does not stop: risky buttons whose names do not tell, are not in
+English, or cannot be read when a key is pressed; file changes through `ax_fs_*`; text typed into a terminal window; and
+anything the agent does in its own shell. An approved script can do everything
+you can.
+
 ### Security
 
-`ax_click` refuses to click an element whose label reads destructive (delete,
-remove, quit, and similar) unless the call sets `confirm=true`. That flag is a
-tool argument the calling agent sets itself, not a prompt to you, and no other
-tool has such a gate. Every mutating call is appended to
+Every mutating call is appended to
 `~/.local/share/axterminator/audit.jsonl`. HTTP transport binds `127.0.0.1` and
 requires a bearer token unless started with `--localhost-only`.
 

@@ -1817,36 +1817,15 @@ fn ax_undo_missing_app_returns_error() {
 }
 
 #[test]
-fn ax_undo_returns_correct_undone_count() {
-    // GIVEN: app + count=1 (osascript calls fail silently in test env)
-    // WHEN: dispatching
-    let result = super::handle_ax_undo(&json!({"app": "Ghost", "count": 1}));
-    // THEN: undone field equals the requested count, ok=true
-    assert!(!result.is_error);
-    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
-    assert_eq!(v["undone"], 1);
-    assert_eq!(v["app"], "Ghost");
-    assert_eq!(v["ok"], true);
-}
-
-#[test]
-fn ax_undo_clamps_count_above_maximum() {
-    // GIVEN: count=999 (above the 50 ceiling)
-    // WHEN: dispatching
-    let result = super::handle_ax_undo(&json!({"app": "Finder", "count": 999}));
-    // THEN: undone is clamped to 50
-    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
-    assert_eq!(v["undone"], 50);
-}
-
-#[test]
-fn ax_undo_defaults_to_one_when_count_absent() {
-    // GIVEN: no count field provided
-    // WHEN: dispatching
-    let result = super::handle_ax_undo(&json!({"app": "Notes"}));
-    // THEN: undone defaults to 1
-    let v: serde_json::Value = serde_json::from_str(result.text()).unwrap();
-    assert_eq!(v["undone"], 1);
+fn ax_undo_reads_its_app_and_count() {
+    for (args, count) in [
+        (json!({"app": "Notes"}), 1),
+        (json!({"app": "Notes", "count": 3}), 3),
+        (json!({"app": "Notes", "count": 0}), 1),
+        (json!({"app": "Notes", "count": 999}), 50),
+    ] {
+        assert_eq!(super::undo_request(&args).unwrap(), ("Notes", count));
+    }
 }
 
 #[test]

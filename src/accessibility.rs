@@ -31,6 +31,12 @@ unsafe extern "C" {
     static kAXTrustedCheckOptionPrompt: CFStringRef;
     fn AXUIElementCreateSystemWide() -> AXUIElementRef;
     fn AXUIElementCreateApplication(pid: i32) -> AXUIElementRef;
+    fn AXUIElementCopyElementAtPosition(
+        application: AXUIElementRef,
+        x: f32,
+        y: f32,
+        element: *mut AXUIElementRef,
+    ) -> i32;
     fn AXUIElementCopyAttributeValue(
         element: AXUIElementRef,
         attribute: CFTypeRef,
@@ -236,6 +242,29 @@ pub fn create_system_wide_element() -> AXResult<AXUIElementRef> {
         ));
     }
     Ok(element)
+}
+
+/// The element shown at a screen position.
+#[allow(clippy::cast_possible_truncation)]
+pub(crate) fn element_at(x: f64, y: f64) -> AXResult<AXUIElementRef> {
+    let system = create_system_wide_element()?;
+    let mut found: AXUIElementRef = ptr::null_mut();
+    // SAFETY: `system` is a live element, `found` a valid place for the answer.
+    let code =
+        unsafe { AXUIElementCopyElementAtPosition(system, x as f32, y as f32, &raw mut found) };
+    release_cf(system.cast());
+    if code != 0 || found.is_null() {
+        return Err(AXError::ElementNotFound(format!("nothing at {x}, {y}")));
+    }
+    Ok(found)
+}
+
+/// Whether two references stand for the same element on the screen.
+pub(crate) fn same_element(a: AXUIElementRef, b: AXUIElementRef) -> bool {
+    // SAFETY: the callers hold both elements, so they are live.
+    !a.is_null()
+        && !b.is_null()
+        && unsafe { core_foundation::base::CFEqual(a.cast(), b.cast()) } != 0
 }
 
 /// Create an accessibility element for an application

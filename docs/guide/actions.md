@@ -43,9 +43,8 @@ A right click triggers `AXShowMenu` to open the contextual menu.
 
 When the target element's title or description contains a destructive keyword
 (delete, remove, erase, quit, close, format, reset, clear, wipe, destroy,
-terminate, uninstall, revoke), the tool returns an error instead of clicking.
-Re-send the call with `"confirm": true` once you have verified the action is
-intended.
+terminate, uninstall, revoke, empty, trash), macOS asks the person at the Mac for
+a fingerprint or password first. Without a yes nothing is clicked.
 
 ## Text Input
 
