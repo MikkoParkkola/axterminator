@@ -1099,26 +1099,41 @@ fn handle_ax_session_info(_args: &Value, registry: &Arc<AppRegistry>) -> ToolCal
 // ax_undo — handler
 // ---------------------------------------------------------------------------
 
+/// The app and the number of times to undo. Apart, so that tests need not press
+/// keys in the apps of the person at the Mac.
+fn undo_request(args: &Value) -> Result<(&str, usize), ToolCallResult> {
+    let app = args["app"]
+        .as_str()
+        .ok_or_else(|| ToolCallResult::error("Missing required field: app"))?;
+    let count = args["count"].as_u64().unwrap_or(1).clamp(1, 50) as usize;
+    Ok((app, count))
+}
+
 /// Handle `ax_undo` — send Cmd+Z to the named app N times.
 ///
 /// Each iteration activates the target app first so the keystroke lands in
 /// the correct window, then sends the undo keystroke via `osascript`.
 fn handle_ax_undo(args: &Value) -> ToolCallResult {
-    let app_name = match args["app"].as_str() {
-        Some(a) => a,
-        None => return ToolCallResult::error("Missing required field: app"),
+    let (app_name, count) = match undo_request(args) {
+        Ok(request) => request,
+        Err(error) => return error,
     };
-    let count = args["count"].as_u64().unwrap_or(1).clamp(1, 50) as usize;
 
     let activate = format!(
         "tell application {} to activate",
         crate::app::applescript_quoted(app_name)
     );
     for _ in 0..count {
-        std::process::Command::new("osascript")
+        let in_front = std::process::Command::new("osascript")
             .args(["-e", &activate])
             .output()
-            .ok();
+            .is_ok_and(|out| out.status.success());
+        // The keys go to the app in front, whichever that is.
+        if !in_front {
+            return ToolCallResult::error(format!(
+                "Cannot bring '{app_name}' to the front, so nothing more was undone"
+            ));
+        }
         std::process::Command::new("osascript")
             .args([
                 "-e",
