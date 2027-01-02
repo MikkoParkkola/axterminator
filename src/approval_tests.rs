@@ -303,6 +303,37 @@ fn live_a_click_on_the_trash_in_the_dock_is_asked_about() {
 }
 
 #[test]
+fn a_question_about_return_names_both_buttons_it_may_press() {
+    let button = |name: &str| {
+        Some(Action {
+            text: format!("click \"{name}\" in Finder"),
+            names: vec![name.into()],
+            ..Action::default()
+        })
+    };
+    let both = either(button("Close"), button("Delete")).unwrap();
+    assert_eq!(
+        both.text,
+        "click \"Close\" in Finder or click \"Delete\" in Finder"
+    );
+    assert_eq!(both.names, ["Close", "Delete"]);
+    assert_eq!(either(button("Delete"), button("Delete")), button("Delete"));
+    assert_eq!(either(None, button("Delete")), button("Delete"));
+    assert_eq!(either(button("Close"), None), button("Close"));
+}
+
+#[test]
+fn no_file_is_written_while_the_question_is_open() {
+    pretend_answer(yes);
+    let question = current().unwrap().floor.open_question(Duration::ZERO);
+    for tool in ["ax_fs_write", "ax_fs_edit", "ax_fs_delete"] {
+        assert!(begin(tool, &json!({"path": "/x"})).is_err(), "{tool}");
+    }
+    drop(question);
+    assert!(begin("ax_fs_write", &json!({"path": "/x"})).is_ok());
+}
+
+#[test]
 fn a_space_in_a_text_field_presses_nothing() {
     assert!(takes_text(Some("AXTextField")));
     assert!(!takes_text(Some("AXButton")));

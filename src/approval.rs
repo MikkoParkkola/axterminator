@@ -203,7 +203,8 @@ impl Scene {
             return Err(refused("The target changed while the question was open."));
         }
         crate::person::just_approved();
-        Ok(())
+        // They may have gone back to work while the question was open.
+        crate::person::check(action.pid)
     }
 }
 
@@ -214,12 +215,14 @@ fn decide(look: impl Fn() -> Option<Action>) -> Result<(), String> {
 /// Take a turn for a tool call, and ask first if it runs a command. Keep the
 /// turn until the call has finished.
 pub(crate) fn begin(tool: &str, args: &Value) -> Result<Turn, ToolCallResult> {
-    let Some(scene) = current().filter(|_| crate::person::acts(tool, args)) else {
+    // A file changed during the question could be the script the person approves.
+    let writes = matches!(tool, "ax_fs_write" | "ax_fs_edit" | "ax_fs_delete");
+    let Some(scene) = current().filter(|_| writes || crate::person::acts(tool, args)) else {
         return Ok(Turn(None));
     };
     let turn = scene.floor.enter().map_err(|e| format!("Refused: {e}"));
     turn.and_then(|turn| scene.decide(|| script(tool, args)).map(|()| turn))
-        .map_err(ToolCallResult::error)
+        .map_err(|e| crate::person::mark(ToolCallResult::error(e)))
 }
 
 /// Ask before a click on a button such as "Delete", or on one without a name.
@@ -321,16 +324,31 @@ pub(crate) fn button_key(pid: i32, is_return: bool) -> Result<(), String> {
             let found = accessibility::get_attribute(of.element, attribute).ok()?;
             Some(AXElement::new(found as AXUIElementRef))
         };
+        if let Some(chosen) = inner(&app, "AXMenuBar")
+            .and_then(menu_choice)
+            .and_then(|e| press(&e))
+        {
+            return Some(chosen);
+        }
         let focused = inner(&app, "AXFocusedUIElement")
             .filter(|e| !takes_text(e.role().as_deref()))
             .and_then(|e| press(&e));
-        let chosen = focused.or_else(|| press(&menu_choice(inner(&app, "AXMenuBar")?)?));
-        if chosen.is_some() || !is_return {
-            return chosen;
-        }
-        let window = inner(&app, "AXFocusedWindow")?;
-        press(&inner(&window, "AXDefaultButton")?)
+        let default = || press(&inner(&inner(&app, "AXFocusedWindow")?, "AXDefaultButton")?);
+        either(focused, is_return.then(default).flatten())
     })
+}
+
+/// Return presses the focused button in some apps and the default one in others,
+/// so the question names both.
+fn either(focused: Option<Action>, default: Option<Action>) -> Option<Action> {
+    match (focused, default) {
+        (Some(a), Some(b)) if a != b => Some(Action {
+            text: format!("{} or {}", a.text, b.text),
+            names: [a.names, b.names].concat(),
+            ..b
+        }),
+        (a, b) => a.or(b),
+    }
 }
 
 // ---------------------------------------------------------------------------

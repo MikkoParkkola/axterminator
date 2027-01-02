@@ -128,6 +128,7 @@ pub(crate) fn approval_ends() {
 fn belongs_to_approval(input: Input) -> bool {
     const KEY_UP_SECS: f64 = 0.5;
     !input.button_held
+        && input.idle_secs.is_finite()
         && APPROVED
             .get()
             .is_some_and(|at| input.idle_secs + KEY_UP_SECS >= at.elapsed().as_secs_f64())
@@ -407,6 +408,14 @@ mod tests {
     }
 
     #[test]
+    fn a_person_who_goes_on_working_after_the_yes_stops_the_action() {
+        pretend(0.2, true, |_| true);
+        crate::approval::tests::pretend_answer(|_| Ok(()));
+        let refused = crate::approval::begin("ax_exec", &json!({"command": "ls"})).unwrap_err();
+        assert!(refused.text().contains("\"paused\":true"));
+    }
+
+    #[test]
     fn an_approval_ends_with_its_call() {
         pretend(0.2, false, |_| true);
         crate::approval::tests::pretend_answer(|_| Ok(()));
@@ -424,6 +433,12 @@ mod tests {
 
     #[test]
     fn an_unreadable_clock_counts_as_a_person() {
+        for idle in [f64::NAN, f64::INFINITY] {
+            pretend(idle, false, |_| true);
+            just_approved();
+            assert!(check(None).is_err(), "{idle} after an approval");
+            approval_ends();
+        }
         for idle in [f64::NAN, -1.0, f64::INFINITY] {
             pretend(idle, false, |_| true);
             assert!(check(None).is_err(), "{idle}");
